@@ -1,0 +1,87 @@
+@import 'tailwindcss';
+:root {
+  font-family: Arial, sans-serif;
+  color: #20304a;
+  background: #f7f9fc;
+}
+body {
+  margin: 0;
+}
+h1 {
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  line-height: 1.25;
+  margin: 0 0 20px;
+  font-weight: 650;
+}
+h2 {
+  font-size: 1.3rem;
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+p {
+  line-height: 1.7;
+}
+a {
+  color: #1752a0;
+  text-decoration: none;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px max(20px, calc((100vw - 1080px) / 2));
+  background: white;
+  border-bottom: 1px solid #e5eaf0;
+}
+.brand {
+  font-size: 1.5rem;
+  font-weight: 750;
+}
+nav {
+  display: flex;
+  gap: 24px;
+}
+main {
+  max-width: 1080px;
+  margin: auto;
+  padding: 40px 20px;
+  min-height: 70vh;
+}
+article {
+  padding: 24px;
+  margin: 24px 0;
+  background: white;
+  border: 1px solid #e5eaf0;
+  border-radius: 8px;
+}
+.books {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.books article {
+  margin-bottom: 0;
+}
+.detail {
+  margin-top: 28px;
+}
+footer {
+  text-align: center;
+  padding: 24px;
+  color: #66758c;
+  border-top: 1px solid #e5eaf0;
+}
+@media (max-width: 640px) {
+  header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  nav {
+    flex-wrap: wrap;
+    gap: 18px;
+  }
+  .books {
+    grid-template-columns: 1fr;
+  }
+}

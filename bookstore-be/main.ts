@@ -1,0 +1,52 @@
+import { createServer } from 'node:http'
+import { readEnv } from './config/env.js'
+import { createDatabase } from './config/database.js'
+import { createApp } from './config/app.js'
+import { createBooksModel } from './modules/catalog/model.js'
+
+const config = readEnv()
+const db = createDatabase(config.DATABASE_URL, config.DATABASE_SSL)
+try {
+  await db.sequelize.authenticate()
+  await db.Product.count()
+  const app = createApp({
+    books: createBooksModel(db),
+    ready: () => db.sequelize.authenticate(),
+  })
+  const server = createServer(app)
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(config.API_PORT, () => {
+      server.off('error', reject)
+      resolve()
+    })
+  })
+
+  let stopping = false
+  const stop = async () => {
+    if (stopping) return
+    stopping = true
+    const deadline = setTimeout(() => process.exit(1), 10000).unref()
+    try {
+      await new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()))
+        server.closeIdleConnections()
+      })
+      await db.sequelize.close()
+      clearTimeout(deadline)
+      process.exit(0)
+    } catch {
+      console.error('Could not close application connections.')
+      process.exit(1)
+    }
+  }
+  process.once('SIGINT', () => void stop())
+  process.once('SIGTERM', () => void stop())
+  console.info('API ready on port', config.API_PORT)
+} catch {
+  console.error(
+    'Startup failed. Check environment, pnpm db:init and service connections.',
+  )
+  await db.sequelize.close()
+  process.exit(1)
+}

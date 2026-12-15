@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "rootDir": ".",
+    "outDir": "build",
+    "noUncheckedIndexedAccess": true
+  },
+  "include": [
+    "main.ts",
+    "config/**/*.ts",
+    "modules/**/*.ts",
+    "scripts/**/*.ts"
+  ],
+  "exclude": ["build", "node_modules"]
+}

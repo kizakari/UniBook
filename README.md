@@ -1,0 +1,96 @@
+# Bookstore — bộ khởi tạo FE/BE
+
+Phạm vi hiện tại gồm trang chủ, danh sách sản phẩm và chi tiết sản phẩm. Cả ba trang hỗ trợ SSR, lấy dữ liệu từ API chỉ đọc. Dữ liệu minh họa là sách và giáo trình đại học.
+
+## Công nghệ
+
+| Thành phần   | Công nghệ                                                 |
+| ------------ | --------------------------------------------------------- |
+| FE           | React 19, TypeScript, Ant Design 5, Tailwind CSS 4        |
+| Routing, SSR | TanStack Router, TanStack Start, Nitro                    |
+| Lấy dữ liệu  | TanStack Query, Axios                                     |
+| BE           | Node.js, TypeScript, Express, Sequelize, PostgreSQL       |
+| Kiểm tra     | ESLint, Prettier, TypeScript, Vitest và Supertest cho API |
+| Local        | pnpm workspace, Docker Compose cho PostgreSQL             |
+
+## Chạy local
+
+Yêu cầu Node 24, pnpm 12.16.1 và Docker Compose.
+
+    pnpm install --frozen-lockfile
+    pnpm setup
+    pnpm infra:up
+    pnpm dev
+
+- Trang chủ: http://localhost:3000
+- Danh sách sản phẩm: http://localhost:3000/products
+- Chi tiết mẫu: http://localhost:3000/products/he-quan-tri-co-so-du-lieu
+- Kiểm tra BE: http://localhost:4000/health
+
+`setup` tạo `.env` từ `.env.example` nếu chưa có. `pnpm dev` tự động chạy `pnpm db:migrate` để khởi tạo schema `unibook` từ `database.sql` và áp dụng các file mới trong `bookstore-be/migrations/` (lưu lịch sử ở `public.schema_migrations`), giữ nguyên dữ liệu đã tồn tại. Dùng `pnpm db:reset` khi cần dựng lại DB local từ đầu. PostgreSQL chạy ở cổng 55433; `pnpm infra:down` giữ volume dữ liệu.
+
+Chạy riêng từng source:
+
+    pnpm --filter @bookstore/api dev
+    pnpm --filter @bookstore/web dev
+
+## Cấu trúc và luồng dữ liệu
+
+    bookstore-be/
+      main.ts                 # Kết nối database, khởi động HTTP server
+      config/
+        app.ts                # Đăng ký API, health và xử lý lỗi
+        database.ts           # Kết nối Sequelize và model schema unibook
+        migrations.ts         # Runner SQL migration (public.schema_migrations)
+        env.ts                # Đọc và kiểm tra biến môi trường
+        lib/errors.ts         # Cấu trúc lỗi HTTP dùng chung
+      modules/catalog/
+        controller.ts         # API đọc danh sách và chi tiết
+        model.ts              # Truy vấn PostgreSQL
+      database.sql            # Schema PostgreSQL UniBook (schema unibook)
+      migrations/             # Các file SQL migration tăng dần cho nhóm
+      scripts/database.ts     # Chạy migration (db:migrate / db:reset)
+      test/app.test.ts         # Kiểm tra API chỉ đọc
+    bookstore-fe/
+      src/
+        routes/               # Khung chung, Home, danh sách, chi tiết
+        modules/catalog/      # Component hiển thị danh sách sách
+        lib/                  # Kiểu dữ liệu, query và server functions
+        router.tsx            # Router và QueryClient riêng cho từng request SSR
+        server.ts             # Điểm xử lý SSR
+        styles.css            # CSS chung và Tailwind
+      scripts/styles.mjs      # Sinh CSS Ant Design cho SSR
+      vite.config.ts          # Tích hợp Vite, React, Tailwind, SSR
+
+Luồng tải trang: route → TanStack Query → server function trên server FE → Axios gọi BE → controller → model → PostgreSQL. Dữ liệu được dùng để tạo HTML và chuyển sang trình duyệt để React tiếp tục hoạt động.
+
+Trang chi tiết gọi API theo slug riêng, không tìm trong danh sách đã tải. Danh sách hiện giới hạn 100 bản ghi; chưa có phân trang nghiệp vụ.
+
+## API
+
+| Phương thức | Đường dẫn             | Chức năng                 |
+| ----------- | --------------------- | ------------------------- |
+| GET         | `/api/products`       | Danh sách sản phẩm        |
+| GET         | `/api/products/:slug` | Chi tiết sản phẩm         |
+| GET         | `/health`             | Kiểm tra kết nối database |
+
+Response thành công có `data`; lỗi có `error.message` và `requestId` (health có thông báo lỗi riêng). API không có thao tác tạo, sửa, xóa. Source hiện không có đăng nhập, quản trị, session, Redis hoặc client store.
+
+## Kiểm tra và build
+
+    pnpm lint
+    pnpm typecheck
+    pnpm test
+    pnpm format:check
+    pnpm build
+
+TanStack sinh `routeTree.gen.ts`; script styles sinh CSS Ant Design khi dev/build. Với checkout mới, chạy dev hoặc build trước typecheck để tạo các file này.
+
+Chạy bản build ở hai terminal:
+
+    pnpm --filter @bookstore/api start
+    API_INTERNAL_URL=http://127.0.0.1:4000 pnpm --filter @bookstore/web start
+
+BE chạy `build/main.js`, FE chạy `.output/server/index.mjs`. Khi triển khai, cấu hình kết nối PostgreSQL cho BE và `API_INTERNAL_URL` cho server FE. Trình duyệt lấy dữ liệu qua server functions của FE.
+
+`database.sql` là bản khởi tạo nền (`000_database.sql`); mọi thay đổi schema về sau thêm file `.sql` mới vào `bookstore-be/migrations/` để cả nhóm tự đồng bộ khi chạy `pnpm dev`. Nitro hiện được khóa ở bản RC 3.0.261103-rc; cần kiểm tra lại SSR khi nâng phiên bản.

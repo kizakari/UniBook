@@ -1,0 +1,7 @@
+node_modules
+pnpm-lock.yaml
+**/build
+**/.output
+**/.tanstack
+**/generated
+**/routeTree.gen.ts
