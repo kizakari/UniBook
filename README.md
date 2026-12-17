@@ -70,6 +70,8 @@ Trang chi tiết gọi API theo slug riêng, không tìm trong danh sách đã t
 
 - Danh sách kho: http://localhost:3000/admin/warehouses.
 - Tồn kho: http://localhost:3000/admin/inventory, chi tiết tại `/admin/inventory/<warehouseId>/<variantId>` (chỉ xem).
+- Điều chỉnh tồn kho: http://localhost:3000/admin/stock-adjustments (danh sách, tạo, sửa nháp, gửi duyệt, xét duyệt, hủy).
+- Lịch sử biến động kho: http://localhost:3000/admin/stock-movements.
 - Mỗi module có `types.ts` (DTO theo API_Specification), `api.ts` (gọi `/api/v1`) và `queries.ts` (TanStack Query). Màn hình chỉ dùng `queries.ts`.
 - Module chưa có backend thêm `mock-api.ts` (dữ liệu giả) và chọn theo cờ `VITE_USE_MOCK_API`; khi backend xong thì xóa `mock-api.ts`. Kho và đăng nhập đã dùng API thật.
 - Dữ liệu kho và tồn kho mẫu cho máy dev: `pnpm db:seed-dev` (chạy lại nhiều lần không tạo trùng). Tồn kho mẫu được ghi thẳng vào bảng `inventory`, nên chưa có lịch sử biến động.
@@ -79,22 +81,35 @@ Trang chi tiết gọi API theo slug riêng, không tìm trong danh sách đã t
 
 ## API
 
-| Phương thức | Đường dẫn                                              | Chức năng                             |
-| ----------- | ------------------------------------------------------ | ------------------------------------- |
-| GET         | `/api/products`                                        | Danh sách sản phẩm                    |
-| GET         | `/api/products/:slug`                                  | Chi tiết sản phẩm                     |
-| GET         | `/health`                                              | Kiểm tra kết nối database             |
-| POST        | `/api/v1/auth/login`                                   | Đăng nhập, đặt cookie phiên           |
-| POST        | `/api/v1/auth/logout`                                  | Đăng xuất                             |
-| GET         | `/api/v1/auth/me`                                      | Người dùng đang đăng nhập             |
-| GET         | `/api/v1/inventory`                                    | Danh sách tồn kho (API-031)           |
-| GET         | `/api/v1/warehouses/:warehouseId/inventory/:variantId` | Tồn của một SKU tại một kho (API-032) |
+| Phương thức | Đường dẫn                                              | Chức năng                                     |
+| ----------- | ------------------------------------------------------ | --------------------------------------------- |
+| GET         | `/api/products`                                        | Danh sách sản phẩm                            |
+| GET         | `/api/products/:slug`                                  | Chi tiết sản phẩm                             |
+| GET         | `/health`                                              | Kiểm tra kết nối database                     |
+| POST        | `/api/v1/auth/login`                                   | Đăng nhập, đặt cookie phiên                   |
+| POST        | `/api/v1/auth/logout`                                  | Đăng xuất                                     |
+| GET         | `/api/v1/auth/me`                                      | Người dùng đang đăng nhập                     |
+| GET         | `/api/v1/inventory`                                    | Danh sách tồn kho (API-031)                   |
+| GET         | `/api/v1/warehouses/:warehouseId/inventory/:variantId` | Tồn của một SKU tại một kho (API-032)         |
+| GET         | `/api/v1/stock-adjustments`                            | Danh sách đề xuất điều chỉnh (API-039)        |
+| POST        | `/api/v1/stock-adjustments`                            | Tạo đề xuất ở trạng thái nháp (API-040)       |
+| GET         | `/api/v1/stock-adjustments/:id`                        | Chi tiết, kèm các dòng và biến động (API-041) |
+| PATCH       | `/api/v1/stock-adjustments/:id`                        | Sửa bản nháp (API-048)                        |
+| POST        | `/api/v1/stock-adjustments/:id/submit`                 | Gửi duyệt (API-042)                           |
+| POST        | `/api/v1/stock-adjustments/:id/review`                 | Duyệt hoặc từ chối (API-043)                  |
+| POST        | `/api/v1/stock-adjustments/:id/cancel`                 | Hủy đề xuất (API-049)                         |
+| GET         | `/api/v1/stock-movements`                              | Lịch sử biến động kho (API-044)               |
+| GET         | `/api/v1/stock-movements/:id`                          | Chi tiết một biến động (API-045)              |
 
 Response thành công có `data`; lỗi có `error.message` và `requestId` (health có thông báo lỗi riêng). `/api/v1` theo API_Specification: lỗi dạng `{ error: { code, message, details, request_id } }`.
 
 Sửa kho dùng `If-Match` là `updated_at` lấy từ lần đọc trước (đủ micro giây, gửi nguyên chuỗi): thiếu → 428, đã bị người khác sửa → 412. Không ngừng hoạt động được kho còn hàng tồn hoặc còn phiếu nhập/xuất, kiểm kê, điều chỉnh đang mở (409). Tạo, sửa, đổi trạng thái kho đều ghi `audit_logs`.
 
 Tồn kho chỉ đọc qua API, chỉ gồm biến thể vật lý. Khả dụng = Tồn thực tế − Giữ chỗ; dưới ngưỡng khi khả dụng < `reorder_point`. Lọc danh sách: `warehouse_id`, `variant_id`, `keyword` (SKU hoặc tên), `format`, `low_stock=true|false`. Cặp kho–SKU vật lý chưa có dòng tồn vẫn trả 200 với số lượng 0 và `id: null`; SKU số hoặc kho/SKU không tồn tại trả 404.
+
+Điều chỉnh tồn kho: DRAFT → PENDING_APPROVAL → APPROVED hoặc REJECTED; hủy được khi DRAFT hoặc REJECTED. Mã đề xuất tự cấp dạng `DC-YYYY-NNN`. Thao tác ghi gửi `version` trong body; sai version trả 412. Server tự lấy "tồn lúc lập" (snapshot) khi tạo/sửa; nếu tồn đã đổi so với snapshot thì không gửi duyệt hoặc duyệt được (409 `SNAPSHOT_CHANGED`). Người lập và người gửi duyệt không được tự duyệt (409 `SELF_REVIEW`), nên cần thử bằng hai tài khoản. Duyệt cập nhật `inventory` và ghi `stock_movements` trong cùng một transaction; `stock_movements` chỉ thêm, không sửa/xóa. Mã lý do đang tạm dùng 4 mã theo thiết kế Stitch vì database chưa chốt danh mục. Chưa hỗ trợ tạo đề xuất từ phiếu kiểm kê (`stocktake_id`), vì phần kiểm kê chưa làm.
+
+Lịch sử biến động lọc được theo `warehouse_id`, `variant_id`, `sku` (khớp một phần), `movement_type`, `from`, `to` (YYYY-MM-DD theo giờ Việt Nam, gồm cả hai ngày).
 
 ## Đăng nhập và tài khoản
 

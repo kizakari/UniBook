@@ -5,6 +5,8 @@ import { createApp } from '../config/app.js'
 import { createAuthService, hashPassword } from '../modules/auth/service.js'
 import {
   fakeInventoryStore,
+  fakeAdjustmentStore,
+  fakeMovementStore,
   memoryUserStore,
   memoryWarehouseStore,
 } from './support/memory.js'
@@ -30,6 +32,8 @@ beforeEach(async () => {
     auth: createAuthService(users.store),
     warehouses: wh.store,
     inventory: fakeInventoryStore().store,
+    adjustments: fakeAdjustmentStore().store,
+    movements: fakeMovementStore().store,
     ready: async () => {},
     appOrigins: [ORIGIN],
     cookieSecure: false,

@@ -77,14 +77,17 @@ function BackToList() {
   )
 }
 
-/** Màn hình lịch sử biến động chưa làm: nút hiện mờ kèm chú thích. */
-function MovementHistoryButton() {
+/** Mở lịch sử biến động đã lọc theo kho và SKU này. */
+function MovementHistoryButton({ row }: { row: InventoryView }) {
   return (
-    <Tooltip title="Màn hình lịch sử biến động kho chưa làm.">
-      <Button type="primary" icon={<HistoryOutlined />} disabled>
+    <Link
+      to="/admin/stock-movements"
+      search={{ warehouse_id: Number(row.warehouse_id), sku: row.sku }}
+    >
+      <Button type="primary" icon={<HistoryOutlined />}>
         Xem lịch sử biến động kho
       </Button>
-    </Tooltip>
+    </Link>
   )
 }
 
@@ -125,7 +128,7 @@ function InventoryDetail({ row }: { row: InventoryView }) {
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           <BackToList />
-          <MovementHistoryButton />
+          <MovementHistoryButton row={row} />
         </div>
       </div>
 
@@ -249,7 +252,7 @@ function InventoryDetail({ row }: { row: InventoryView }) {
               Quay lại danh sách tồn kho
             </Button>
           </Link>
-          <MovementHistoryButton />
+          <MovementHistoryButton row={row} />
         </div>
       </section>
     </div>

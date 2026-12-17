@@ -7,6 +7,8 @@ import { createAuthService } from './modules/auth/service.js'
 import { createUserStore } from './modules/auth/store.js'
 import { createWarehouseStore } from './modules/warehouse/store.js'
 import { createInventoryStore } from './modules/inventory/store.js'
+import { createAdjustmentStore } from './modules/stock-adjustment/store.js'
+import { createMovementStore } from './modules/stock-movement/store.js'
 
 const config = readEnv()
 const db = createDatabase(config.DATABASE_URL, config.DATABASE_SSL)
@@ -18,6 +20,8 @@ try {
     auth: createAuthService(createUserStore(db)),
     warehouses: createWarehouseStore(db),
     inventory: createInventoryStore(db),
+    adjustments: createAdjustmentStore(db),
+    movements: createMovementStore(db),
     ready: () => db.sequelize.authenticate(),
     appOrigins: config.APP_ORIGINS,
     cookieSecure: config.COOKIE_SECURE,

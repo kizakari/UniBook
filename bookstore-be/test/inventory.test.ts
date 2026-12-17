@@ -6,6 +6,8 @@ import { createAuthService, hashPassword } from '../modules/auth/service.js'
 import type { InventoryView } from '../modules/inventory/types.js'
 import {
   fakeInventoryStore,
+  fakeAdjustmentStore,
+  fakeMovementStore,
   memoryUserStore,
   memoryWarehouseStore,
 } from './support/memory.js'
@@ -50,6 +52,8 @@ beforeEach(async () => {
     auth: createAuthService(users.store),
     warehouses: memoryWarehouseStore().store,
     inventory: inv.store,
+    adjustments: fakeAdjustmentStore().store,
+    movements: fakeMovementStore().store,
     ready: async () => {},
     appOrigins: [ORIGIN],
     cookieSecure: false,

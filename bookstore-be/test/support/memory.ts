@@ -10,6 +10,9 @@ import {
 } from '../../modules/warehouse/rules.js'
 import type { WarehouseStore } from '../../modules/warehouse/store.js'
 import type { InventoryStore } from '../../modules/inventory/store.js'
+import type { AdjustmentStore } from '../../modules/stock-adjustment/store.js'
+import type { MovementStore } from '../../modules/stock-movement/store.js'
+import type { MovementListQuery } from '../../modules/stock-movement/types.js'
 import type {
   InventoryListQuery,
   InventoryView,
@@ -202,6 +205,54 @@ export function fakeInventoryStore(rows: InventoryView[] = []) {
           (r) => r.warehouse_id === warehouseId && r.variant_id === variantId,
         ) ?? null
       )
+    },
+  }
+  return { store, queries }
+}
+
+/** Store điều chỉnh giả: ghi lại lời gọi; test logic nghiệp vụ nằm ở rules và kiểm thử trên DB thật. */
+export function fakeAdjustmentStore(overrides: Partial<AdjustmentStore> = {}) {
+  const calls: { method: string; args: unknown[] }[] = []
+  const unexpected =
+    (method: string) =>
+    async (...args: unknown[]) => {
+      calls.push({ method, args })
+      throw new Error(`${method} not stubbed`)
+    }
+  const store: AdjustmentStore = {
+    list: async (...args) => {
+      calls.push({ method: 'list', args })
+      return { rows: [], total: 0 }
+    },
+    get: async (...args) => {
+      calls.push({ method: 'get', args })
+      return null
+    },
+    create: unexpected('create') as AdjustmentStore['create'],
+    update: unexpected('update') as AdjustmentStore['update'],
+    submit: unexpected('submit') as AdjustmentStore['submit'],
+    review: unexpected('review') as AdjustmentStore['review'],
+    cancel: unexpected('cancel') as AdjustmentStore['cancel'],
+  }
+  for (const [key, fn] of Object.entries(overrides))
+    (store as unknown as Record<string, unknown>)[key] = async (
+      ...args: unknown[]
+    ) => {
+      calls.push({ method: key, args })
+      return (fn as (...a: unknown[]) => unknown)(...args)
+    }
+  return { store, calls }
+}
+
+export function fakeMovementStore() {
+  const queries: MovementListQuery[] = []
+  const store: MovementStore = {
+    async list(query) {
+      queries.push(query)
+      return { rows: [], total: 0 }
+    },
+    async get() {
+      return null
     },
   }
   return { store, queries }

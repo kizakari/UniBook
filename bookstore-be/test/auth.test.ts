@@ -12,6 +12,8 @@ import {
 import { SESSION_COOKIE } from '../modules/auth/middleware.js'
 import {
   fakeInventoryStore,
+  fakeAdjustmentStore,
+  fakeMovementStore,
   memoryUserStore,
   memoryWarehouseStore,
 } from './support/memory.js'
@@ -36,6 +38,8 @@ beforeEach(async () => {
     auth: createAuthService(mem.store, { now: () => clock }),
     warehouses: memoryWarehouseStore().store,
     inventory: fakeInventoryStore().store,
+    adjustments: fakeAdjustmentStore().store,
+    movements: fakeMovementStore().store,
     ready: async () => {},
     appOrigins: [ORIGIN],
     cookieSecure: false,

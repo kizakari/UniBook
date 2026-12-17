@@ -10,6 +10,10 @@ import type { WarehouseStore } from '../modules/warehouse/store.js'
 import { warehouseController } from '../modules/warehouse/controller.js'
 import type { InventoryStore } from '../modules/inventory/store.js'
 import { inventoryController } from '../modules/inventory/controller.js'
+import type { AdjustmentStore } from '../modules/stock-adjustment/store.js'
+import { adjustmentController } from '../modules/stock-adjustment/controller.js'
+import type { MovementStore } from '../modules/stock-movement/store.js'
+import { movementController } from '../modules/stock-movement/controller.js'
 import {
   loadSession,
   rejectCrossSiteWrites,
@@ -20,6 +24,8 @@ export interface Dependencies {
   auth: AuthService
   warehouses: WarehouseStore
   inventory: InventoryStore
+  adjustments: AdjustmentStore
+  movements: MovementStore
   ready: () => Promise<void>
   /** Origin của FE được phép gửi thao tác ghi. */
   appOrigins: string[]
@@ -60,6 +66,8 @@ export function createApp(deps: Dependencies) {
   )
   v1.use(inventoryController(deps.inventory))
   v1.use('/warehouses', warehouseController(deps.warehouses))
+  v1.use('/stock-adjustments', adjustmentController(deps.adjustments))
+  v1.use('/stock-movements', movementController(deps.movements))
   app.use('/api/v1', v1)
 
   app.use((_req, _res) => {
