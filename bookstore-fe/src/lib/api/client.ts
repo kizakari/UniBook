@@ -75,6 +75,17 @@ http.interceptors.response.use(undefined, (error: unknown) => {
         }
       | undefined
     const status = error.response?.status ?? 0
+    // Phiên hết hạn khi đang dùng trang quản trị: về trang đăng nhập rồi quay lại đúng chỗ.
+    const url = error.config?.url ?? ''
+    if (
+      status === 401 &&
+      !url.startsWith('/auth/') &&
+      typeof window !== 'undefined' &&
+      window.location.pathname.startsWith('/admin')
+    ) {
+      const back = window.location.pathname + window.location.search
+      window.location.assign('/login?redirect=' + encodeURIComponent(back))
+    }
     throw new ApiError(
       status,
       body?.error?.code ??

@@ -13,12 +13,15 @@ export default defineConfig(({ mode, command }) => {
       host: 'localhost',
       port: 3000,
       strictPort: true,
-      // API quản trị (/api/v1, theo API_Specification) gọi thẳng từ trình duyệt qua proxy này.
-      proxy: { '/api/v1': { target, changeOrigin: true } },
     },
     plugins: [
       tanstackStart(),
-      nitro({ preset: 'node-server' }),
+      nitro({
+        preset: 'node-server',
+        // API quản trị (/api/v1, theo API_Specification) được trình duyệt gọi cùng origin với FE;
+        // server FE chuyển tiếp sang BE (dev và production), cookie phiên vì thế là first-party.
+        routeRules: { '/api/v1/**': { proxy: target + '/api/v1/**' } },
+      }),
       tailwind(),
       react(),
     ],

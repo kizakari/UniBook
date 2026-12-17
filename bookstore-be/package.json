@@ -10,24 +10,26 @@
     "test": "vitest run",
     "db:init": "tsx scripts/database.ts",
     "db:migrate": "tsx scripts/database.ts",
-    "db:reset": "tsx scripts/database.ts --reset"
+    "db:reset": "tsx scripts/database.ts --reset",
+    "user": "tsx scripts/users.ts"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^17.2.0",
     "express": "^5.1.0",
-    "sequelize": "^6.37.7",
+    "helmet": "^8.1.0",
     "pg": "^8.16.3",
     "pg-hstore": "^2.3.4",
-    "dotenv": "^17.2.0",
-    "helmet": "^8.1.0",
+    "sequelize": "^6.37.7",
     "zod": "^4.4.3"
   },
   "devDependencies": {
-    "typescript": "~5.9.3",
-    "tsx": "^4.20.0",
-    "vitest": "^4.0.0",
-    "supertest": "^7.1.0",
-    "@types/supertest": "^6.0.3",
+    "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",
-    "@types/express": "^5.0.0"
+    "@types/supertest": "^6.0.3",
+    "supertest": "^7.1.0",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.0"
   }
 }

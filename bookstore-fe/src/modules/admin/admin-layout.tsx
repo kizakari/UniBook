@@ -1,13 +1,16 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useMatches } from '@tanstack/react-router'
-import { ConfigProvider, Tooltip, type ThemeConfig } from 'antd'
+import { Link, useMatches, useNavigate } from '@tanstack/react-router'
+import { App, ConfigProvider, Dropdown, Tooltip, type ThemeConfig } from 'antd'
 import {
   BookOutlined,
+  DownOutlined,
+  LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
 } from '@ant-design/icons'
+import { useLogout } from '../auth/api'
 import { NAV_GROUPS } from './nav'
-import { initials, ROLE_LABELS, useCurrentUser } from './current-user'
+import { initials, roleSummary, useCurrentUser } from './current-user'
 
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
@@ -39,7 +42,6 @@ export const adminTheme: ThemeConfig = {
 
 export function AdminLayout({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false)
-  const user = useCurrentUser()
   const crumbs =
     useMatches({
       select: (matches) =>
@@ -164,19 +166,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                 ))}
               </nav>
             </div>
-            <div className="flex shrink-0 items-center gap-3">
-              <div className="hidden text-right sm:block">
-                <div className="text-sm font-semibold leading-tight text-[#0F172A]">
-                  {user.display_name}
-                </div>
-                <div className="text-xs text-[#475569]">
-                  {user.roles.map((r) => ROLE_LABELS[r]).join(', ')}
-                </div>
-              </div>
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1E293B] text-xs font-bold text-white">
-                {initials(user.display_name)}
-              </div>
-            </div>
+            <UserMenu />
           </header>
           <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-6 p-6">
             {children}
@@ -184,5 +174,58 @@ export function AdminLayout({ children }: { children: ReactNode }) {
         </div>
       </div>
     </ConfigProvider>
+  )
+}
+
+function UserMenu() {
+  const user = useCurrentUser()
+  const logout = useLogout()
+  const navigate = useNavigate()
+  const { message } = App.useApp()
+
+  async function signOut() {
+    try {
+      await logout.mutateAsync()
+    } catch {
+      // Phiên có thể đã hết hạn sẵn: vẫn đưa về trang đăng nhập.
+    }
+    message.success('Đã đăng xuất.')
+    navigate({ to: '/login' })
+  }
+
+  return (
+    <Dropdown
+      trigger={['click']}
+      placement="bottomRight"
+      menu={{
+        items: [
+          {
+            key: 'logout',
+            icon: <LogoutOutlined />,
+            label: 'Đăng xuất',
+            danger: true,
+            disabled: logout.isPending,
+          },
+        ],
+        onClick: ({ key }) => key === 'logout' && void signOut(),
+      }}
+    >
+      <button
+        type="button"
+        className="flex shrink-0 items-center gap-3 rounded-lg px-2 py-1 hover:bg-slate-50"
+        aria-label="Tài khoản"
+      >
+        <div className="hidden text-right sm:block">
+          <div className="text-sm font-semibold leading-tight text-[#0F172A]">
+            {user.display_name}
+          </div>
+          <div className="text-xs text-[#475569]">{roleSummary(user)}</div>
+        </div>
+        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1E293B] text-xs font-bold text-white">
+          {initials(user.display_name)}
+        </div>
+        <DownOutlined className="text-xs text-slate-400" />
+      </button>
+    </Dropdown>
   )
 }

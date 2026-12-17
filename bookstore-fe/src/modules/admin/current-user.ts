@@ -1,5 +1,7 @@
-// Người dùng hiện tại. Chưa có API đăng nhập nên tạm dùng tài khoản giả là Quản lý kho.
-// Khi có API phiên đăng nhập, thay `useCurrentUser` bằng query lấy phiên từ backend.
+// Người dùng hiện tại lấy từ phiên đăng nhập (GET /api/v1/auth/me).
+// Route /admin đã nạp sẵn dữ liệu này trong beforeLoad, nên useSuspenseQuery không phải chờ.
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { meQuery, type SessionUser } from '../auth/api'
 
 export type Role =
   'SYSTEM_ADMIN' | 'INVENTORY_MANAGER' | 'WAREHOUSE_STAFF' | 'PRODUCT_MANAGER'
@@ -11,29 +13,31 @@ export const ROLE_LABELS: Record<Role, string> = {
   PRODUCT_MANAGER: 'Quản lý sản phẩm',
 }
 
-export interface CurrentUser {
-  id: string
-  display_name: string
-  roles: Role[]
-}
-
-const MOCK_USER: CurrentUser = {
-  id: '1',
-  display_name: 'Nguyễn Minh Khoa',
-  roles: ['INVENTORY_MANAGER'],
-}
+export type CurrentUser = SessionUser
 
 export function useCurrentUser(): CurrentUser {
-  return MOCK_USER
+  return useSuspenseQuery(meQuery).data
 }
+
+/**
+ * Backend chưa chia vai trò: mọi tài khoản đã đăng nhập được dùng mọi chức năng.
+ * Khi có bảng user_roles và /auth/me trả roles, đổi thành true để áp ma trận bên dưới.
+ */
+export const ROLES_ENABLED = false
+
+const hasAnyRole = (u: CurrentUser, roles: Role[]) =>
+  !ROLES_ENABLED || u.roles.some((r) => roles.includes(r as Role))
 
 /** Ma trận phân quyền SRS §2.3.2. Server vẫn phải kiểm tra lại; đây chỉ để ẩn/hiện nút. */
 export const permissions = {
   viewWarehouses: (u: CurrentUser) =>
-    u.roles.some((r) =>
-      ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF'].includes(r),
-    ),
-  manageWarehouses: (u: CurrentUser) => u.roles.includes('INVENTORY_MANAGER'),
+    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  manageWarehouses: (u: CurrentUser) => hasAnyRole(u, ['INVENTORY_MANAGER']),
+}
+
+export function roleSummary(u: CurrentUser) {
+  if (!ROLES_ENABLED || u.roles.length === 0) return '@' + u.username
+  return u.roles.map((r) => ROLE_LABELS[r as Role] ?? r).join(', ')
 }
 
 export const initials = (name: string) =>

@@ -1,27 +1,35 @@
-import { useState } from 'react'
-import { App, Button, Checkbox, Form, Input } from 'antd'
+import { Alert, Button, Checkbox, Form, Input } from 'antd'
+import { useRouter } from '@tanstack/react-router'
+import { isApiError } from '../../lib/api/client'
+import { safeRedirect, useLogin, type LoginInput } from './api'
 
-export interface LoginValues {
-  username: string
-  password: string
-  remember: boolean
-}
+export type LoginValues = LoginInput
 
-export function LoginForm() {
-  const { message } = App.useApp()
-  const [submitting, setSubmitting] = useState(false)
+export function LoginForm({ redirect }: { redirect?: string }) {
+  const router = useRouter()
+  const login = useLogin()
 
-  // Chưa có API đăng nhập: DB chưa có cột mật khẩu/vai trò và cách xác thực chưa chốt.
-  // Khi có API, thay phần thân hàm này bằng lời gọi server function đăng nhập.
-  async function handleFinish(_values: LoginValues) {
-    setSubmitting(true)
+  async function handleFinish(values: LoginValues) {
     try {
-      await new Promise((resolve) => setTimeout(resolve, 400))
-      message.info('Chức năng đăng nhập chưa được kết nối với máy chủ.')
-    } finally {
-      setSubmitting(false)
+      await login.mutateAsync({
+        username: values.username.trim(),
+        password: values.password,
+        remember: values.remember,
+      })
+      router.history.push(safeRedirect(redirect))
+    } catch {
+      // Lỗi hiện ở Alert bên dưới.
     }
   }
+
+  const error = login.error
+  const errorMessage = isApiError(error)
+    ? error.status === 0 || error.status >= 500
+      ? 'Không kết nối được máy chủ. Vui lòng thử lại sau.'
+      : error.message
+    : error
+      ? 'Đăng nhập không thành công.'
+      : null
 
   return (
     <Form<LoginValues>
@@ -29,8 +37,18 @@ export function LoginForm() {
       requiredMark={false}
       initialValues={{ remember: true }}
       onFinish={handleFinish}
-      disabled={submitting}
+      onValuesChange={() => login.error && login.reset()}
+      disabled={login.isPending}
     >
+      {errorMessage && (
+        <Alert
+          className="mb-4"
+          type="error"
+          showIcon
+          message={errorMessage}
+          role="alert"
+        />
+      )}
       <Form.Item
         label="Tên đăng nhập"
         name="username"
@@ -40,7 +58,7 @@ export function LoginForm() {
             whitespace: true,
             message: 'Vui lòng nhập tên đăng nhập.',
           },
-          { max: 255, message: 'Tên đăng nhập tối đa 255 ký tự.' },
+          { max: 50, message: 'Tên đăng nhập tối đa 50 ký tự.' },
         ]}
       >
         <Input size="large" autoComplete="username" autoFocus />
@@ -60,7 +78,7 @@ export function LoginForm() {
         htmlType="submit"
         size="large"
         block
-        loading={submitting}
+        loading={login.isPending}
       >
         Đăng nhập
       </Button>

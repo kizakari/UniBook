@@ -18,7 +18,8 @@
     "infra:down": "docker compose down",
     "db:init": "pnpm --filter @bookstore/api db:migrate",
     "db:migrate": "pnpm --filter @bookstore/api db:migrate",
-    "db:reset": "pnpm --filter @bookstore/api db:reset"
+    "db:reset": "pnpm --filter @bookstore/api db:reset",
+    "user": "pnpm --filter @bookstore/api user"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
