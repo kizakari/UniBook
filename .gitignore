@@ -15,3 +15,6 @@ coverage/
 !.env.example
 *.log
 .DS_Store
+
+# Thiết kế xuất từ Stitch: chỉ để tham khảo trên máy, không đưa lên git
+design/

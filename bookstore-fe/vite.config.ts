@@ -13,6 +13,8 @@ export default defineConfig(({ mode, command }) => {
       host: 'localhost',
       port: 3000,
       strictPort: true,
+      // API quản trị (/api/v1, theo API_Specification) gọi thẳng từ trình duyệt qua proxy này.
+      proxy: { '/api/v1': { target, changeOrigin: true } },
     },
     plugins: [
       tanstackStart(),

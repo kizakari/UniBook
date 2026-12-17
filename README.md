@@ -66,6 +66,14 @@ Luồng tải trang: route → TanStack Query → server function trên server F
 
 Trang chi tiết gọi API theo slug riêng, không tìm trong danh sách đã tải. Danh sách hiện giới hạn 100 bản ghi; chưa có phân trang nghiệp vụ.
 
+## Khu quản trị (`/admin`)
+
+- Danh sách kho: http://localhost:3000/admin/warehouses.
+- Mỗi module có `types.ts` (DTO theo API_Specification), `api.ts` (gọi `/api/v1`), `mock-api.ts` (dữ liệu giả) và `queries.ts` (TanStack Query). Màn hình chỉ dùng `queries.ts`.
+- `VITE_USE_MOCK_API=true` (mặc định) dùng dữ liệu giả; đặt `false` khi backend có API thật. Dữ liệu giả về ban đầu khi tải lại trang.
+- Người dùng hiện tại tạm là tài khoản giả vai trò Quản lý kho (`modules/admin/current-user.ts`) cho tới khi có API đăng nhập.
+- Khu quản trị không SSR (`ssr: false`). Style Ant Design nằm trong `@layer antd`, nên class Tailwind ghi đè được.
+
 ## API
 
 | Phương thức | Đường dẫn             | Chức năng                 |

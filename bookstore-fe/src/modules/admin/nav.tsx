@@ -1,0 +1,62 @@
+import type { ReactNode } from 'react'
+import {
+  AppstoreOutlined,
+  AuditOutlined,
+  BookOutlined,
+  CarOutlined,
+  ExportOutlined,
+  HistoryOutlined,
+  HomeOutlined,
+  ImportOutlined,
+  InboxOutlined,
+  SlidersOutlined,
+  UserOutlined,
+} from '@ant-design/icons'
+
+export interface NavItem {
+  label: string
+  icon: ReactNode
+  /** Đường dẫn đã có màn hình. Bỏ trống = chưa làm, hiện mờ. */
+  to?: '/admin/warehouses'
+}
+
+export interface NavGroup {
+  title: string
+  items: NavItem[]
+}
+
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    title: 'Quản lý sản phẩm',
+    items: [
+      { label: 'Danh mục ấn phẩm', icon: <AppstoreOutlined /> },
+      { label: 'Tác giả', icon: <UserOutlined /> },
+      { label: 'Ấn phẩm', icon: <BookOutlined /> },
+    ],
+  },
+  {
+    title: 'Quản lý kho',
+    items: [
+      {
+        label: 'Danh sách kho',
+        icon: <HomeOutlined />,
+        to: '/admin/warehouses',
+      },
+      { label: 'Tồn kho', icon: <InboxOutlined /> },
+      { label: 'Kiểm kê', icon: <AuditOutlined /> },
+      { label: 'Điều chỉnh tồn kho', icon: <SlidersOutlined /> },
+      { label: 'Lịch sử biến động kho', icon: <HistoryOutlined /> },
+    ],
+  },
+  {
+    title: 'Quản lý nhập kho',
+    items: [
+      { label: 'Nhà cung cấp', icon: <CarOutlined /> },
+      { label: 'Yêu cầu nhập kho', icon: <ImportOutlined /> },
+    ],
+  },
+  {
+    title: 'Quản lý xuất kho',
+    items: [{ label: 'Yêu cầu xuất kho', icon: <ExportOutlined /> }],
+  },
+]

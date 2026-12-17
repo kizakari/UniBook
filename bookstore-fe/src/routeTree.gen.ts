@@ -10,19 +10,34 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as ProductsIndexRouteImport } from './routes/products.index'
 import { Route as ProductsSlugRouteImport } from './routes/products.$slug'
+import { Route as AdminWarehousesIndexRouteImport } from './routes/admin/warehouses/index'
+import { Route as AdminWarehousesWarehouseIdRouteImport } from './routes/admin/warehouses/$warehouseId'
+import { Route as AdminWarehousesNewRouteImport } from './routes/admin/warehouses/new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminRouteRoute = AdminRouteRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const ProductsIndexRoute = ProductsIndexRouteImport.update({
   id: '/products/',
@@ -34,36 +49,94 @@ const ProductsSlugRoute = ProductsSlugRouteImport.update({
   path: '/products/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminWarehousesIndexRoute = AdminWarehousesIndexRouteImport.update({
+  id: '/warehouses/',
+  path: '/warehouses/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminWarehousesWarehouseIdRoute =
+  AdminWarehousesWarehouseIdRouteImport.update({
+    id: '/warehouses/$warehouseId',
+    path: '/warehouses/$warehouseId',
+    getParentRoute: () => AdminRouteRoute,
+  } as any)
+const AdminWarehousesNewRoute = AdminWarehousesNewRouteImport.update({
+  id: '/warehouses/new',
+  path: '/warehouses/new',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
   '/login': typeof LoginRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/admin/': typeof AdminIndexRoute
   '/products/': typeof ProductsIndexRoute
+  '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
+  '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/warehouses/': typeof AdminWarehousesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/admin': typeof AdminIndexRoute
   '/products': typeof ProductsIndexRoute
+  '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
+  '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/warehouses': typeof AdminWarehousesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
   '/login': typeof LoginRoute
   '/products/$slug': typeof ProductsSlugRoute
+  '/admin/': typeof AdminIndexRoute
   '/products/': typeof ProductsIndexRoute
+  '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
+  '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/warehouses/': typeof AdminWarehousesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/products/$slug' | '/products/'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/login'
+    | '/products/$slug'
+    | '/admin/'
+    | '/products/'
+    | '/admin/warehouses/$warehouseId'
+    | '/admin/warehouses/new'
+    | '/admin/warehouses/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/products/$slug' | '/products'
-  id: '__root__' | '/' | '/login' | '/products/$slug' | '/products/'
+  to:
+    | '/'
+    | '/login'
+    | '/products/$slug'
+    | '/admin'
+    | '/products'
+    | '/admin/warehouses/$warehouseId'
+    | '/admin/warehouses/new'
+    | '/admin/warehouses'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/login'
+    | '/products/$slug'
+    | '/admin/'
+    | '/products/'
+    | '/admin/warehouses/$warehouseId'
+    | '/admin/warehouses/new'
+    | '/admin/warehouses/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRouteRoute: typeof AdminRouteRouteWithChildren
   LoginRoute: typeof LoginRoute
   ProductsSlugRoute: typeof ProductsSlugRoute
   ProductsIndexRoute: typeof ProductsIndexRoute
@@ -78,12 +151,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/products/': {
       id: '/products/'
@@ -99,11 +186,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProductsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/warehouses/': {
+      id: '/admin/warehouses/'
+      path: '/warehouses'
+      fullPath: '/admin/warehouses/'
+      preLoaderRoute: typeof AdminWarehousesIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/warehouses/$warehouseId': {
+      id: '/admin/warehouses/$warehouseId'
+      path: '/warehouses/$warehouseId'
+      fullPath: '/admin/warehouses/$warehouseId'
+      preLoaderRoute: typeof AdminWarehousesWarehouseIdRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/warehouses/new': {
+      id: '/admin/warehouses/new'
+      path: '/warehouses/new'
+      fullPath: '/admin/warehouses/new'
+      preLoaderRoute: typeof AdminWarehousesNewRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
   }
 }
 
+interface AdminRouteRouteChildren {
+  AdminIndexRoute: typeof AdminIndexRoute
+  AdminWarehousesWarehouseIdRoute: typeof AdminWarehousesWarehouseIdRoute
+  AdminWarehousesNewRoute: typeof AdminWarehousesNewRoute
+  AdminWarehousesIndexRoute: typeof AdminWarehousesIndexRoute
+}
+
+const AdminRouteRouteChildren: AdminRouteRouteChildren = {
+  AdminIndexRoute: AdminIndexRoute,
+  AdminWarehousesWarehouseIdRoute: AdminWarehousesWarehouseIdRoute,
+  AdminWarehousesNewRoute: AdminWarehousesNewRoute,
+  AdminWarehousesIndexRoute: AdminWarehousesIndexRoute,
+}
+
+const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
+  AdminRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRouteRoute: AdminRouteRouteWithChildren,
   LoginRoute: LoginRoute,
   ProductsSlugRoute: ProductsSlugRoute,
   ProductsIndexRoute: ProductsIndexRoute,
