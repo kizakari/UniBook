@@ -1,7 +1,8 @@
-import { App, Alert, Form, Input, Modal } from 'antd'
-import { isApiError } from '../../../lib/api/client'
+import { App, Alert, Button, Form, Input, Modal } from 'antd'
+import { useQueryClient } from '@tanstack/react-query'
+import { isApiError, isStaleError } from '../../../lib/api/client'
 import { applyApiFieldErrors } from '../../../lib/api/form-errors'
-import { useChangeWarehouseStatus } from '../queries'
+import { useChangeWarehouseStatus, warehouseKeys } from '../queries'
 import { WAREHOUSE_STATUS_LABELS, type Warehouse } from '../types'
 import { WarehouseStatusTag } from './warehouse-status-tag'
 
@@ -18,6 +19,7 @@ export function ChangeStatusModal({
   const { message } = App.useApp()
   const [form] = Form.useForm<{ reason: string }>()
   const mutation = useChangeWarehouseStatus(warehouse.id)
+  const queryClient = useQueryClient()
   const target = warehouse.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE'
 
   async function submit() {
@@ -75,6 +77,21 @@ export function ChangeStatusModal({
           showIcon
           message={
             isApiError(error) ? error.message : 'Không thể đổi trạng thái kho.'
+          }
+          action={
+            isStaleError(error) ? (
+              <Button
+                size="small"
+                onClick={() => {
+                  void queryClient.invalidateQueries({
+                    queryKey: warehouseKeys.detail(warehouse.id),
+                  })
+                  close()
+                }}
+              >
+                Tải lại dữ liệu
+              </Button>
+            ) : undefined
           }
         />
       )}

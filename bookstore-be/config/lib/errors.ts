@@ -69,14 +69,25 @@ export const errorHandler: ErrorRequestHandler = (
   } else if (error instanceof ZodError) {
     status = 422
     code = 'VALIDATION_ERROR'
-    message = error.issues
-      .map((i) => i.path.join('.') + ': ' + i.message)
-      .join('; ')
-    details = error.issues.map((i) => ({
-      field: i.path.join('.') || undefined,
-      rule: i.code,
-      message: i.message,
-    }))
+    details = error.issues.flatMap((i): ErrorDetail[] =>
+      i.code === 'unrecognized_keys'
+        ? i.keys.map((key) => ({
+            field: [...i.path, key].join('.'),
+            rule: 'unknown_field',
+            message: `Trường "${key}" không được phép.`,
+          }))
+        : [
+            {
+              field: i.path.join('.') || undefined,
+              rule: i.code,
+              message: i.message,
+            },
+          ],
+    )
+    message =
+      details.length === 1 && details[0]
+        ? details[0].message
+        : 'Dữ liệu không hợp lệ.'
   } else if (isClientHttpError(error)) {
     // Lỗi do express.json() tạo (JSON sai cú pháp, body quá lớn...).
     status = error.status

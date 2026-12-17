@@ -1,0 +1,184 @@
+// Store trong bộ nhớ cho test API, cùng hành vi (lỗi, token If-Match, quy tắc) với store PostgreSQL.
+import type {
+  SessionRecord,
+  UserRecord,
+  UserStore,
+} from '../../modules/auth/store.js'
+import {
+  assertStatusChange,
+  warehouseErrors,
+} from '../../modules/warehouse/rules.js'
+import type { WarehouseStore } from '../../modules/warehouse/store.js'
+import type {
+  DeactivationBlocker,
+  Warehouse,
+} from '../../modules/warehouse/types.js'
+
+/** Store users/sessions trong bộ nhớ, cùng hành vi với store PostgreSQL. */
+export function memoryUserStore() {
+  const users = new Map<string, UserRecord>()
+  const sessions = new Map<string, SessionRecord>()
+  let nextId = 1
+  const store: UserStore = {
+    async findUserByUsername(username) {
+      return [...users.values()].find((u) => u.username === username) ?? null
+    },
+    async findUserById(id) {
+      return users.get(id) ?? null
+    },
+    async createUser(input) {
+      const user: UserRecord = {
+        id: String(nextId++),
+        status: 'ACTIVE',
+        ...input,
+      }
+      users.set(user.id, user)
+      return user
+    },
+    async setPassword(id, hash) {
+      const user = users.get(id)
+      if (user) user.password_hash = hash
+    },
+    async recordLogin() {},
+    async createSession(s) {
+      sessions.set(s.id, {
+        id: s.id,
+        user_id: s.user_id,
+        expires_at: s.expires_at,
+        last_seen_at: new Date(),
+      })
+    },
+    async findSession(id) {
+      return sessions.get(id) ?? null
+    },
+    async touchSession(id, at) {
+      const s = sessions.get(id)
+      if (s) s.last_seen_at = at
+    },
+    async deleteSession(id) {
+      sessions.delete(id)
+    },
+    async deleteUserSessions(userId) {
+      for (const [id, s] of sessions)
+        if (s.user_id === userId) sessions.delete(id)
+    },
+    async deleteExpiredSessions(userId, now) {
+      for (const [id, s] of sessions)
+        if (s.user_id === userId && s.expires_at <= now) sessions.delete(id)
+    },
+  }
+  return { store, users, sessions }
+}
+
+export interface AuditEntry {
+  actorId: string
+  id: string
+  action: string
+  oldValues: unknown
+  newValues: unknown
+}
+
+/** Kho trong bộ nhớ. `blockers` giả lập tồn kho/chứng từ mở theo id kho. */
+export function memoryWarehouseStore() {
+  const rows = new Map<string, Warehouse>()
+  const blockers = new Map<string, DeactivationBlocker[]>()
+  const audits: AuditEntry[] = []
+  let nextId = 1
+  // Mỗi lần ghi có updated_at mới, đủ 6 chữ số micro giây như PostgreSQL.
+  let tick = Date.parse('2026-01-01T00:00:00Z') * 1000
+  const timestamp = () => {
+    tick += 1001
+    const ms = Math.floor(tick / 1000)
+    const micro = String(tick % 1000).padStart(3, '0')
+    return new Date(ms).toISOString().replace('Z', micro + 'Z')
+  }
+  const copy = (w: Warehouse) => ({ ...w })
+
+  function lock(id: string, ifMatch: string) {
+    const current = rows.get(id)
+    if (!current) throw warehouseErrors.notFound()
+    if (current.updated_at !== ifMatch) throw warehouseErrors.stale()
+    return current
+  }
+
+  const store: WarehouseStore = {
+    async list({ keyword, status, warehouse_type, page, limit }) {
+      const q = keyword?.toLowerCase()
+      const all = [...rows.values()]
+        .filter(
+          (w) =>
+            !q ||
+            w.code.toLowerCase().includes(q) ||
+            w.name.toLowerCase().includes(q),
+        )
+        .filter((w) => !status || w.status === status)
+        .filter((w) => !warehouse_type || w.warehouse_type === warehouse_type)
+        .sort((a, b) => Number(b.id) - Number(a.id))
+      const start = (page - 1) * limit
+      return {
+        rows: all.slice(start, start + limit).map(copy),
+        total: all.length,
+      }
+    },
+    async get(id) {
+      const w = rows.get(id)
+      return w ? copy(w) : null
+    },
+    async create(input, actorId) {
+      if ([...rows.values()].some((w) => w.code === input.code))
+        throw warehouseErrors.duplicateCode()
+      const at = timestamp()
+      const w: Warehouse = {
+        id: String(nextId++),
+        ...input,
+        status: 'ACTIVE',
+        created_at: at,
+        updated_at: at,
+      }
+      rows.set(w.id, w)
+      audits.push({
+        actorId,
+        id: w.id,
+        action: 'CREATE',
+        oldValues: null,
+        newValues: input,
+      })
+      return copy(w)
+    },
+    async update(id, patch, ifMatch, actorId) {
+      const current = lock(id, ifMatch)
+      const fields = Object.keys(patch).filter(
+        (k) => patch[k as keyof typeof patch] !== undefined,
+      ) as (keyof typeof patch)[]
+      audits.push({
+        actorId,
+        id,
+        action: 'UPDATE',
+        oldValues: Object.fromEntries(fields.map((f) => [f, current[f]])),
+        newValues: Object.fromEntries(fields.map((f) => [f, patch[f]])),
+      })
+      for (const f of fields) Object.assign(current, { [f]: patch[f] })
+      current.updated_at = timestamp()
+      return copy(current)
+    },
+    async changeStatus(id, { status, reason }, ifMatch, actorId) {
+      const current = lock(id, ifMatch)
+      assertStatusChange(
+        current,
+        status,
+        status === 'INACTIVE' ? (blockers.get(id) ?? []) : [],
+      )
+      audits.push({
+        actorId,
+        id,
+        action: 'STATUS_CHANGE',
+        oldValues: { status: current.status },
+        newValues: { status, reason },
+      })
+      current.status = status
+      current.updated_at = timestamp()
+      return copy(current)
+    },
+  }
+  return { store, rows, blockers, audits }
+}

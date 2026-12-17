@@ -10,78 +10,18 @@ import {
   SESSION_TTL_MS,
 } from '../modules/auth/service.js'
 import { SESSION_COOKIE } from '../modules/auth/middleware.js'
-import type {
-  SessionRecord,
-  UserRecord,
-  UserStore,
-} from '../modules/auth/store.js'
+import { memoryUserStore, memoryWarehouseStore } from './support/memory.js'
 
 const ORIGIN = 'http://localhost:3000'
 const PASSWORD = 'mat-khau-dung-1'
 
-/** Store trong bộ nhớ, cùng hành vi với store PostgreSQL. */
-function memoryStore() {
-  const users = new Map<string, UserRecord>()
-  const sessions = new Map<string, SessionRecord>()
-  let nextId = 1
-  const store: UserStore = {
-    async findUserByUsername(username) {
-      return [...users.values()].find((u) => u.username === username) ?? null
-    },
-    async findUserById(id) {
-      return users.get(id) ?? null
-    },
-    async createUser(input) {
-      const user: UserRecord = {
-        id: String(nextId++),
-        status: 'ACTIVE',
-        ...input,
-      }
-      users.set(user.id, user)
-      return user
-    },
-    async setPassword(id, hash) {
-      const user = users.get(id)
-      if (user) user.password_hash = hash
-    },
-    async recordLogin() {},
-    async createSession(s) {
-      sessions.set(s.id, {
-        id: s.id,
-        user_id: s.user_id,
-        expires_at: s.expires_at,
-        last_seen_at: new Date(),
-      })
-    },
-    async findSession(id) {
-      return sessions.get(id) ?? null
-    },
-    async touchSession(id, at) {
-      const s = sessions.get(id)
-      if (s) s.last_seen_at = at
-    },
-    async deleteSession(id) {
-      sessions.delete(id)
-    },
-    async deleteUserSessions(userId) {
-      for (const [id, s] of sessions)
-        if (s.user_id === userId) sessions.delete(id)
-    },
-    async deleteExpiredSessions(userId, now) {
-      for (const [id, s] of sessions)
-        if (s.user_id === userId && s.expires_at <= now) sessions.delete(id)
-    },
-  }
-  return { store, users, sessions }
-}
-
 let clock: Date
-let mem: ReturnType<typeof memoryStore>
+let mem: ReturnType<typeof memoryUserStore>
 let app: Express
 
 beforeEach(async () => {
   clock = new Date('2026-12-18T02:00:00Z')
-  mem = memoryStore()
+  mem = memoryUserStore()
   await mem.store.createUser({
     username: 'qlkho',
     display_name: 'Quản lý kho',
@@ -90,6 +30,7 @@ beforeEach(async () => {
   app = createApp({
     books: { list: async () => [], get: async () => Promise.reject() },
     auth: createAuthService(mem.store, { now: () => clock }),
+    warehouses: memoryWarehouseStore().store,
     ready: async () => {},
     appOrigins: [ORIGIN],
     cookieSecure: false,

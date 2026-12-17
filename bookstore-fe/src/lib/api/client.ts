@@ -28,6 +28,7 @@ export type ApiErrorCode =
   | 'STALE_VERSION'
   | 'DUPLICATE'
   | 'PRECONDITION_FAILED'
+  | 'PRECONDITION_REQUIRED'
   | 'VALIDATION_ERROR'
   | 'INTERNAL_ERROR'
   | 'TEMPORARY_UNAVAILABLE'
@@ -50,10 +51,18 @@ export const isApiError = (error: unknown): error is ApiError =>
   error instanceof ApiError
 
 /** true khi phiên hết hạn hoặc thiếu quyền: giao diện hiện trạng thái "không có quyền". */
+/** Dữ liệu đã bị người khác sửa (If-Match sai hoặc version cũ): cần tải lại trước khi sửa tiếp. */
+export const isStaleError = (error: unknown) =>
+  isApiError(error) &&
+  (error.code === 'PRECONDITION_FAILED' || error.code === 'STALE_VERSION')
+
 export const isAccessError = (error: unknown) =>
   isApiError(error) && (error.status === 401 || error.status === 403)
 
-/** Bật dữ liệu giả cho tới khi backend có API: đặt VITE_USE_MOCK_API=false để gọi API thật. */
+/**
+ * Module chưa có backend dùng dữ liệu giả (`mock-api.ts`) khi cờ này bật; đặt VITE_USE_MOCK_API=false
+ * để gọi API thật. Module đã có backend (auth, kho) luôn gọi API thật.
+ */
 export const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== 'false'
 
 export const http = axios.create({

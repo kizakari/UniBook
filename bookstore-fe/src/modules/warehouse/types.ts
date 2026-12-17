@@ -69,4 +69,7 @@ export const WAREHOUSE_STATUS_LABELS: Record<WarehouseStatus, string> = {
   INACTIVE: 'Ngừng hoạt động',
 }
 
+/** Giống backend: chữ in hoa, số và . _ - (ô nhập tự chuyển sang in hoa). */
+export const WAREHOUSE_CODE_PATTERN = /^[A-Z0-9][A-Z0-9._-]*$/
+
 export const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const

@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Form, Skeleton } from 'antd'
 import {
   ArrowLeftOutlined,
   EditOutlined,
   SwapOutlined,
 } from '@ant-design/icons'
-import { isApiError } from '../../../lib/api/client'
+import { isApiError, isStaleError } from '../../../lib/api/client'
 import { applyApiFieldErrors } from '../../../lib/api/form-errors'
 import {
   permissions,
@@ -26,6 +26,7 @@ import { SystemInfoCard } from '../../../modules/warehouse/components/system-inf
 import {
   useUpdateWarehouse,
   warehouseDetailQuery,
+  warehouseKeys,
 } from '../../../modules/warehouse/queries'
 import type { Warehouse } from '../../../modules/warehouse/types'
 
@@ -90,6 +91,13 @@ function WarehouseDetail({ warehouse }: { warehouse: Warehouse }) {
   const [form] = Form.useForm<WarehouseFormValues>()
   const [statusOpen, setStatusOpen] = useState(false)
   const update = useUpdateWarehouse(warehouse.id)
+  const queryClient = useQueryClient()
+
+  // Form giữ giá trị đã gõ qua các lần gắn lại: đưa về dữ liệu server khi đổi chế độ
+  // (Hủy, lưu xong) hoặc khi kho được tải lại.
+  useEffect(() => {
+    form.resetFields()
+  }, [form, warehouse.updated_at, editing])
 
   const setEditing = (on: boolean) =>
     navigate({ search: on ? { mode: 'edit' } : {}, replace: true })
@@ -117,8 +125,7 @@ function WarehouseDetail({ warehouse }: { warehouse: Warehouse }) {
     setEditing(false)
   }
 
-  const stale =
-    isApiError(update.error) && update.error.code === 'STALE_VERSION'
+  const stale = isStaleError(update.error)
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
@@ -189,6 +196,9 @@ function WarehouseDetail({ warehouse }: { warehouse: Warehouse }) {
                 onClick={() => {
                   update.reset()
                   setEditing(false)
+                  void queryClient.invalidateQueries({
+                    queryKey: warehouseKeys.detail(warehouse.id),
+                  })
                 }}
               >
                 Tải lại dữ liệu
