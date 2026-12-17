@@ -4,9 +4,10 @@ import {
   HeadContent,
   Scripts,
   Link,
+  useRouterState,
 } from '@tanstack/react-router'
 import type { QueryClient } from '@tanstack/react-query'
-import { ConfigProvider } from 'antd'
+import { App, ConfigProvider } from 'antd'
 import viVN from 'antd/locale/vi_VN'
 import '../generated/antd.css'
 import 'antd/dist/reset.css'
@@ -24,6 +25,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   },
 )
 function Root() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const bare = pathname === '/login'
   return (
     <html lang="vi">
       <head>
@@ -31,16 +34,21 @@ function Root() {
       </head>
       <body>
         <ConfigProvider locale={viVN}>
-          <header>
-            <Link to="/" className="brand">
-              Bookstore
-            </Link>
-            <nav>
-              <Link to="/products">Ấn phẩm</Link>
-            </nav>
-          </header>
-          <Outlet />
-          <footer>Bộ khởi tạo · Dữ liệu minh họa</footer>
+          <App>
+            {!bare && (
+              <header>
+                <Link to="/" className="brand">
+                  Bookstore
+                </Link>
+                <nav>
+                  <Link to="/products">Ấn phẩm</Link>
+                  <Link to="/login">Đăng nhập</Link>
+                </nav>
+              </header>
+            )}
+            <Outlet />
+            {!bare && <footer>Bộ khởi tạo · Dữ liệu minh họa</footer>}
+          </App>
         </ConfigProvider>
         <Scripts />
       </body>
