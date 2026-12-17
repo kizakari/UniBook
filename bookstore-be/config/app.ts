@@ -8,6 +8,8 @@ import type { AuthService } from '../modules/auth/service.js'
 import { authController } from '../modules/auth/controller.js'
 import type { WarehouseStore } from '../modules/warehouse/store.js'
 import { warehouseController } from '../modules/warehouse/controller.js'
+import type { InventoryStore } from '../modules/inventory/store.js'
+import { inventoryController } from '../modules/inventory/controller.js'
 import {
   loadSession,
   rejectCrossSiteWrites,
@@ -17,6 +19,7 @@ export interface Dependencies {
   books: BooksModel
   auth: AuthService
   warehouses: WarehouseStore
+  inventory: InventoryStore
   ready: () => Promise<void>
   /** Origin của FE được phép gửi thao tác ghi. */
   appOrigins: string[]
@@ -55,6 +58,7 @@ export function createApp(deps: Dependencies) {
     '/auth',
     authController(deps.auth, { cookieSecure: deps.cookieSecure }),
   )
+  v1.use(inventoryController(deps.inventory))
   v1.use('/warehouses', warehouseController(deps.warehouses))
   app.use('/api/v1', v1)
 

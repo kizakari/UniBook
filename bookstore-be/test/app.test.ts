@@ -13,7 +13,7 @@ import {
 import { listMigrationFiles, sha256 } from '../config/migrations.js'
 import { HttpError } from '../config/lib/errors.js'
 import { mapProductToBook } from '../modules/catalog/model.js'
-import { memoryWarehouseStore } from './support/memory.js'
+import { fakeInventoryStore, memoryWarehouseStore } from './support/memory.js'
 
 const book: Book = {
   id: '1',
@@ -40,6 +40,7 @@ function fixture(ready = async () => {}) {
       logout: async () => {},
     },
     warehouses: memoryWarehouseStore().store,
+    inventory: fakeInventoryStore().store,
     ready,
     appOrigins: ['http://localhost:3000'],
     cookieSecure: false,

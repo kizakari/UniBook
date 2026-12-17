@@ -17,7 +17,7 @@ export interface NavItem {
   label: string
   icon: ReactNode
   /** Đường dẫn đã có màn hình. Bỏ trống = chưa làm, hiện mờ. */
-  to?: '/admin/warehouses'
+  to?: '/admin/warehouses' | '/admin/inventory'
 }
 
 export interface NavGroup {
@@ -42,7 +42,7 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: <HomeOutlined />,
         to: '/admin/warehouses',
       },
-      { label: 'Tồn kho', icon: <InboxOutlined /> },
+      { label: 'Tồn kho', icon: <InboxOutlined />, to: '/admin/inventory' },
       { label: 'Kiểm kê', icon: <AuditOutlined /> },
       { label: 'Điều chỉnh tồn kho', icon: <SlidersOutlined /> },
       { label: 'Lịch sử biến động kho', icon: <HistoryOutlined /> },

@@ -10,7 +10,11 @@ import {
   SESSION_TTL_MS,
 } from '../modules/auth/service.js'
 import { SESSION_COOKIE } from '../modules/auth/middleware.js'
-import { memoryUserStore, memoryWarehouseStore } from './support/memory.js'
+import {
+  fakeInventoryStore,
+  memoryUserStore,
+  memoryWarehouseStore,
+} from './support/memory.js'
 
 const ORIGIN = 'http://localhost:3000'
 const PASSWORD = 'mat-khau-dung-1'
@@ -31,6 +35,7 @@ beforeEach(async () => {
     books: { list: async () => [], get: async () => Promise.reject() },
     auth: createAuthService(mem.store, { now: () => clock }),
     warehouses: memoryWarehouseStore().store,
+    inventory: fakeInventoryStore().store,
     ready: async () => {},
     appOrigins: [ORIGIN],
     cookieSecure: false,

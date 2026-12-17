@@ -9,6 +9,11 @@ import {
   warehouseErrors,
 } from '../../modules/warehouse/rules.js'
 import type { WarehouseStore } from '../../modules/warehouse/store.js'
+import type { InventoryStore } from '../../modules/inventory/store.js'
+import type {
+  InventoryListQuery,
+  InventoryView,
+} from '../../modules/inventory/types.js'
 import type {
   DeactivationBlocker,
   Warehouse,
@@ -181,4 +186,23 @@ export function memoryWarehouseStore() {
     },
   }
   return { store, rows, blockers, audits }
+}
+
+/** Store tồn kho giả: ghi lại truy vấn nhận được để kiểm tra controller. */
+export function fakeInventoryStore(rows: InventoryView[] = []) {
+  const queries: InventoryListQuery[] = []
+  const store: InventoryStore = {
+    async list(query) {
+      queries.push(query)
+      return { rows, total: rows.length }
+    },
+    async get(warehouseId, variantId) {
+      return (
+        rows.find(
+          (r) => r.warehouse_id === warehouseId && r.variant_id === variantId,
+        ) ?? null
+      )
+    },
+  }
+  return { store, queries }
 }

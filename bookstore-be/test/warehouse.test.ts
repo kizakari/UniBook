@@ -3,7 +3,11 @@ import request from 'supertest'
 import type { Express } from 'express'
 import { createApp } from '../config/app.js'
 import { createAuthService, hashPassword } from '../modules/auth/service.js'
-import { memoryUserStore, memoryWarehouseStore } from './support/memory.js'
+import {
+  fakeInventoryStore,
+  memoryUserStore,
+  memoryWarehouseStore,
+} from './support/memory.js'
 
 const ORIGIN = 'http://localhost:3000'
 const PASSWORD = 'mat-khau-dung-1'
@@ -25,6 +29,7 @@ beforeEach(async () => {
     books: { list: async () => [], get: async () => Promise.reject() },
     auth: createAuthService(users.store),
     warehouses: wh.store,
+    inventory: fakeInventoryStore().store,
     ready: async () => {},
     appOrigins: [ORIGIN],
     cookieSecure: false,

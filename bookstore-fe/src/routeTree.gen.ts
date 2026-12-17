@@ -15,9 +15,11 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as ProductsIndexRouteImport } from './routes/products.index'
 import { Route as ProductsSlugRouteImport } from './routes/products.$slug'
+import { Route as AdminInventoryIndexRouteImport } from './routes/admin/inventory/index'
 import { Route as AdminWarehousesIndexRouteImport } from './routes/admin/warehouses/index'
 import { Route as AdminWarehousesWarehouseIdRouteImport } from './routes/admin/warehouses/$warehouseId'
 import { Route as AdminWarehousesNewRouteImport } from './routes/admin/warehouses/new'
+import { Route as AdminInventoryWarehouseIdVariantIdRouteImport } from './routes/admin/inventory/$warehouseId/$variantId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -49,6 +51,11 @@ const ProductsSlugRoute = ProductsSlugRouteImport.update({
   path: '/products/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminInventoryIndexRoute = AdminInventoryIndexRouteImport.update({
+  id: '/inventory/',
+  path: '/inventory/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminWarehousesIndexRoute = AdminWarehousesIndexRouteImport.update({
   id: '/warehouses/',
   path: '/warehouses/',
@@ -65,6 +72,12 @@ const AdminWarehousesNewRoute = AdminWarehousesNewRouteImport.update({
   path: '/warehouses/new',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminInventoryWarehouseIdVariantIdRoute =
+  AdminInventoryWarehouseIdVariantIdRouteImport.update({
+    id: '/inventory/$warehouseId/$variantId',
+    path: '/inventory/$warehouseId/$variantId',
+    getParentRoute: () => AdminRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -75,7 +88,9 @@ export interface FileRoutesByFullPath {
   '/products/': typeof ProductsIndexRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/inventory/': typeof AdminInventoryIndexRoute
   '/admin/warehouses/': typeof AdminWarehousesIndexRoute
+  '/admin/inventory/$warehouseId/$variantId': typeof AdminInventoryWarehouseIdVariantIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -85,7 +100,9 @@ export interface FileRoutesByTo {
   '/products': typeof ProductsIndexRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/inventory': typeof AdminInventoryIndexRoute
   '/admin/warehouses': typeof AdminWarehousesIndexRoute
+  '/admin/inventory/$warehouseId/$variantId': typeof AdminInventoryWarehouseIdVariantIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -97,7 +114,9 @@ export interface FileRoutesById {
   '/products/': typeof ProductsIndexRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/inventory/': typeof AdminInventoryIndexRoute
   '/admin/warehouses/': typeof AdminWarehousesIndexRoute
+  '/admin/inventory/$warehouseId/$variantId': typeof AdminInventoryWarehouseIdVariantIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -110,7 +129,9 @@ export interface FileRouteTypes {
     | '/products/'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
+    | '/admin/inventory/'
     | '/admin/warehouses/'
+    | '/admin/inventory/$warehouseId/$variantId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -120,7 +141,9 @@ export interface FileRouteTypes {
     | '/products'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
+    | '/admin/inventory'
     | '/admin/warehouses'
+    | '/admin/inventory/$warehouseId/$variantId'
   id:
     | '__root__'
     | '/'
@@ -131,7 +154,9 @@ export interface FileRouteTypes {
     | '/products/'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
+    | '/admin/inventory/'
     | '/admin/warehouses/'
+    | '/admin/inventory/$warehouseId/$variantId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -186,6 +211,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProductsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/inventory/': {
+      id: '/admin/inventory/'
+      path: '/inventory'
+      fullPath: '/admin/inventory/'
+      preLoaderRoute: typeof AdminInventoryIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/warehouses/': {
       id: '/admin/warehouses/'
       path: '/warehouses'
@@ -207,6 +239,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminWarehousesNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/inventory/$warehouseId/$variantId': {
+      id: '/admin/inventory/$warehouseId/$variantId'
+      path: '/inventory/$warehouseId/$variantId'
+      fullPath: '/admin/inventory/$warehouseId/$variantId'
+      preLoaderRoute: typeof AdminInventoryWarehouseIdVariantIdRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
   }
 }
 
@@ -214,14 +253,19 @@ interface AdminRouteRouteChildren {
   AdminIndexRoute: typeof AdminIndexRoute
   AdminWarehousesWarehouseIdRoute: typeof AdminWarehousesWarehouseIdRoute
   AdminWarehousesNewRoute: typeof AdminWarehousesNewRoute
+  AdminInventoryIndexRoute: typeof AdminInventoryIndexRoute
   AdminWarehousesIndexRoute: typeof AdminWarehousesIndexRoute
+  AdminInventoryWarehouseIdVariantIdRoute: typeof AdminInventoryWarehouseIdVariantIdRoute
 }
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminIndexRoute: AdminIndexRoute,
   AdminWarehousesWarehouseIdRoute: AdminWarehousesWarehouseIdRoute,
   AdminWarehousesNewRoute: AdminWarehousesNewRoute,
+  AdminInventoryIndexRoute: AdminInventoryIndexRoute,
   AdminWarehousesIndexRoute: AdminWarehousesIndexRoute,
+  AdminInventoryWarehouseIdVariantIdRoute:
+    AdminInventoryWarehouseIdVariantIdRoute,
 }
 
 const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(

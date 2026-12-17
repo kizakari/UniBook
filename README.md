@@ -69,27 +69,32 @@ Trang chi tiết gọi API theo slug riêng, không tìm trong danh sách đã t
 ## Khu quản trị (`/admin`)
 
 - Danh sách kho: http://localhost:3000/admin/warehouses.
+- Tồn kho: http://localhost:3000/admin/inventory, chi tiết tại `/admin/inventory/<warehouseId>/<variantId>` (chỉ xem).
 - Mỗi module có `types.ts` (DTO theo API_Specification), `api.ts` (gọi `/api/v1`) và `queries.ts` (TanStack Query). Màn hình chỉ dùng `queries.ts`.
 - Module chưa có backend thêm `mock-api.ts` (dữ liệu giả) và chọn theo cờ `VITE_USE_MOCK_API`; khi backend xong thì xóa `mock-api.ts`. Kho và đăng nhập đã dùng API thật.
-- Dữ liệu kho mẫu cho máy dev: `pnpm db:seed-dev` (chạy lại nhiều lần không tạo trùng).
+- Dữ liệu kho và tồn kho mẫu cho máy dev: `pnpm db:seed-dev` (chạy lại nhiều lần không tạo trùng). Tồn kho mẫu được ghi thẳng vào bảng `inventory`, nên chưa có lịch sử biến động.
 - Phải đăng nhập mới vào được `/admin` (chưa đăng nhập sẽ chuyển sang `/login?redirect=...`). Khu quản trị cần backend chạy, kể cả khi dữ liệu kho đang là dữ liệu giả.
 - Chưa chia vai trò: mọi tài khoản đã đăng nhập dùng được mọi chức năng (`ROLES_ENABLED` trong `modules/admin/current-user.ts`).
 - Khu quản trị không SSR (`ssr: false`). Style Ant Design nằm trong `@layer antd`, nên class Tailwind ghi đè được.
 
 ## API
 
-| Phương thức | Đường dẫn             | Chức năng                   |
-| ----------- | --------------------- | --------------------------- |
-| GET         | `/api/products`       | Danh sách sản phẩm          |
-| GET         | `/api/products/:slug` | Chi tiết sản phẩm           |
-| GET         | `/health`             | Kiểm tra kết nối database   |
-| POST        | `/api/v1/auth/login`  | Đăng nhập, đặt cookie phiên |
-| POST        | `/api/v1/auth/logout` | Đăng xuất                   |
-| GET         | `/api/v1/auth/me`     | Người dùng đang đăng nhập   |
+| Phương thức | Đường dẫn                                              | Chức năng                             |
+| ----------- | ------------------------------------------------------ | ------------------------------------- |
+| GET         | `/api/products`                                        | Danh sách sản phẩm                    |
+| GET         | `/api/products/:slug`                                  | Chi tiết sản phẩm                     |
+| GET         | `/health`                                              | Kiểm tra kết nối database             |
+| POST        | `/api/v1/auth/login`                                   | Đăng nhập, đặt cookie phiên           |
+| POST        | `/api/v1/auth/logout`                                  | Đăng xuất                             |
+| GET         | `/api/v1/auth/me`                                      | Người dùng đang đăng nhập             |
+| GET         | `/api/v1/inventory`                                    | Danh sách tồn kho (API-031)           |
+| GET         | `/api/v1/warehouses/:warehouseId/inventory/:variantId` | Tồn của một SKU tại một kho (API-032) |
 
 Response thành công có `data`; lỗi có `error.message` và `requestId` (health có thông báo lỗi riêng). `/api/v1` theo API_Specification: lỗi dạng `{ error: { code, message, details, request_id } }`.
 
 Sửa kho dùng `If-Match` là `updated_at` lấy từ lần đọc trước (đủ micro giây, gửi nguyên chuỗi): thiếu → 428, đã bị người khác sửa → 412. Không ngừng hoạt động được kho còn hàng tồn hoặc còn phiếu nhập/xuất, kiểm kê, điều chỉnh đang mở (409). Tạo, sửa, đổi trạng thái kho đều ghi `audit_logs`.
+
+Tồn kho chỉ đọc qua API, chỉ gồm biến thể vật lý. Khả dụng = Tồn thực tế − Giữ chỗ; dưới ngưỡng khi khả dụng < `reorder_point`. Lọc danh sách: `warehouse_id`, `variant_id`, `keyword` (SKU hoặc tên), `format`, `low_stock=true|false`. Cặp kho–SKU vật lý chưa có dòng tồn vẫn trả 200 với số lượng 0 và `id: null`; SKU số hoặc kho/SKU không tồn tại trả 404.
 
 ## Đăng nhập và tài khoản
 
