@@ -59,12 +59,6 @@ export const isStaleError = (error: unknown) =>
 export const isAccessError = (error: unknown) =>
   isApiError(error) && (error.status === 401 || error.status === 403)
 
-/**
- * Module chưa có backend dùng dữ liệu giả (`mock-api.ts`) khi cờ này bật; đặt VITE_USE_MOCK_API=false
- * để gọi API thật. Module đã có backend (auth, kho) luôn gọi API thật.
- */
-export const USE_MOCK_API = import.meta.env.VITE_USE_MOCK_API !== 'false'
-
 export const http = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
   withCredentials: true,

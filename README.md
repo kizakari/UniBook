@@ -34,6 +34,14 @@ Chạy riêng từng source:
     pnpm --filter @bookstore/api dev
     pnpm --filter @bookstore/web dev
 
+Chạy bản build (giống production; Docker vẫn chỉ chạy PostgreSQL):
+
+    pnpm build
+    pnpm --filter @bookstore/api start
+    pnpm --filter @bookstore/web start
+
+`API_INTERNAL_URL` được gắn vào proxy `/api/v1` lúc build. `pnpm build` ghi đè `src/generated/antd.css` bằng bản production; nếu đang chạy `pnpm dev` thì khởi động lại dev server để sinh lại bản dev.
+
 ## Cấu trúc và luồng dữ liệu
 
     bookstore-be/
@@ -74,7 +82,7 @@ Trang chi tiết gọi API theo slug riêng, không tìm trong danh sách đã t
 - Điều chỉnh tồn kho: http://localhost:3000/admin/stock-adjustments (danh sách, tạo, sửa nháp, gửi duyệt, xét duyệt, hủy).
 - Lịch sử biến động kho: http://localhost:3000/admin/stock-movements.
 - Mỗi module có `types.ts` (DTO theo API_Specification), `api.ts` (gọi `/api/v1`) và `queries.ts` (TanStack Query). Màn hình chỉ dùng `queries.ts`.
-- Module chưa có backend thêm `mock-api.ts` (dữ liệu giả) và chọn theo cờ `VITE_USE_MOCK_API`; khi backend xong thì xóa `mock-api.ts`. Kho và đăng nhập đã dùng API thật.
+- Mọi màn hình quản trị đã gọi API thật (không còn dữ liệu giả).
 - Dữ liệu kho và tồn kho mẫu cho máy dev: `pnpm db:seed-dev` (chạy lại nhiều lần không tạo trùng). Tồn kho mẫu được ghi thẳng vào bảng `inventory`, nên chưa có lịch sử biến động.
 - Phải đăng nhập mới vào được `/admin` (chưa đăng nhập sẽ chuyển sang `/login?redirect=...`). Khu quản trị cần backend chạy, kể cả khi dữ liệu kho đang là dữ liệu giả.
 - Chưa chia vai trò: mọi tài khoản đã đăng nhập dùng được mọi chức năng (`ROLES_ENABLED` trong `modules/admin/current-user.ts`).
