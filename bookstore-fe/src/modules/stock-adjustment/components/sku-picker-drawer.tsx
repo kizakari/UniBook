@@ -6,8 +6,8 @@ import { inventoryListQuery } from '../../inventory/queries'
 import { formatLabel, type InventoryView } from '../../inventory/types'
 
 /**
- * Chọn SKU để thêm vào đề xuất, từ tồn kho của kho đang chọn (API-031).
- * SKU đã có trong đề xuất hiện mờ, không chọn lại được.
+ * Chọn SKU để thêm vào đề xuất điều chỉnh hoặc phiếu kiểm kê, từ tồn kho của kho đang chọn (API-031).
+ * SKU đã có trong phiếu hiện mờ, không chọn lại được.
  */
 export function SkuPickerDrawer({
   open,
@@ -16,6 +16,8 @@ export function SkuPickerDrawer({
   existing,
   onClose,
   onAdd,
+  title = 'Chọn SKU điều chỉnh',
+  addText = 'Thêm vào đề xuất',
 }: {
   open: boolean
   warehouseId: string
@@ -23,6 +25,8 @@ export function SkuPickerDrawer({
   existing: Set<string>
   onClose: () => void
   onAdd: (rows: InventoryView[]) => void
+  title?: string
+  addText?: string
 }) {
   const [keyword, setKeyword] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -61,7 +65,7 @@ export function SkuPickerDrawer({
 
   return (
     <Drawer
-      title="Chọn SKU điều chỉnh"
+      title={title}
       open={open}
       onClose={onClose}
       width={480}
@@ -78,7 +82,7 @@ export function SkuPickerDrawer({
               disabled={selected.size === 0}
               onClick={() => onAdd([...selected.values()])}
             >
-              Thêm vào đề xuất
+              {addText}
             </Button>
           </div>
         </div>

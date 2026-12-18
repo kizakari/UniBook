@@ -20,6 +20,7 @@ export interface NavItem {
   to?:
     | '/admin/warehouses'
     | '/admin/inventory'
+    | '/admin/stocktakes'
     | '/admin/stock-adjustments'
     | '/admin/stock-movements'
 }
@@ -47,7 +48,7 @@ export const NAV_GROUPS: NavGroup[] = [
         to: '/admin/warehouses',
       },
       { label: 'Tồn kho', icon: <InboxOutlined />, to: '/admin/inventory' },
-      { label: 'Kiểm kê', icon: <AuditOutlined /> },
+      { label: 'Kiểm kê', icon: <AuditOutlined />, to: '/admin/stocktakes' },
       {
         label: 'Điều chỉnh tồn kho',
         icon: <SlidersOutlined />,

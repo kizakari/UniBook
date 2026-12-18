@@ -111,6 +111,7 @@ interface Locked {
   status: AdjustmentStatus
   version: number
   warehouse_id: string
+  stocktake_id: string | null
   created_by: string
   submitted_by: string | null
 }
@@ -183,7 +184,7 @@ export function createAdjustmentStore(db: Database): AdjustmentStore {
   async function lock(t: Transaction, id: string, version: number) {
     const [row] = await select<Locked>(
       `SELECT id::text AS id, status, version, warehouse_id::text AS warehouse_id,
-         created_by::text AS created_by, submitted_by::text AS submitted_by
+         stocktake_id::text AS stocktake_id, created_by::text AS created_by, submitted_by::text AS submitted_by
        FROM ${S}.stock_adjustments WHERE id = :id FOR UPDATE`,
       { id },
       t,
@@ -238,22 +239,123 @@ export function createAdjustmentStore(db: Database): AdjustmentStore {
     t: Transaction,
     adjustmentId: string,
     lines: Awaited<ReturnType<typeof snapshot>>,
+    stocktakeItems: Map<string, string> | null = null,
   ) {
     for (const line of lines)
       await exec(
         t,
         `INSERT INTO ${S}.stock_adjustment_items
-           (adjustment_id, variant_id, delta, snapshot_qty, snapshot_stock_version, snapshot_at, note)
-         VALUES (:adjustmentId, :variantId, :delta, :qty, :ver, now(), :note)`,
+           (adjustment_id, variant_id, stocktake_item_id, delta, snapshot_qty,
+            snapshot_stock_version, snapshot_at, note)
+         VALUES (:adjustmentId, :variantId, :stocktakeItemId, :delta, :qty, :ver, now(), :note)`,
         {
           adjustmentId,
           variantId: line.variant_id,
+          stocktakeItemId: stocktakeItems?.get(line.variant_id) ?? null,
           delta: line.delta,
           qty: line.quantity,
           ver: line.version,
           note: line.note,
         },
       )
+  }
+
+  /**
+   * Đề xuất lập từ phiếu kiểm kê: phiếu phải APPROVED, cùng kho, chưa có đề xuất khác đang xử lý
+   * hoặc đã duyệt. Mỗi dòng phải là SKU có chênh lệch trong phiếu, delta đúng bằng chênh lệch,
+   * và tồn chưa thay đổi kể từ mốc snapshot kiểm kê. Trả về variant_id → stocktake_item_id.
+   */
+  async function stocktakeItemsFor(
+    t: Transaction,
+    stocktakeId: string,
+    warehouseId: string,
+    lines: Awaited<ReturnType<typeof snapshot>>,
+    adjustmentId: string | null,
+  ) {
+    const fail = (field: string, rule: string, message: string) =>
+      new HttpError(422, message, 'VALIDATION_ERROR', [
+        { field, rule, message },
+      ])
+    const [stocktake] = await select<{ status: string; warehouse_id: string }>(
+      `SELECT status, warehouse_id::text AS warehouse_id FROM ${S}.stocktakes
+       WHERE id = :stocktakeId FOR SHARE`,
+      { stocktakeId },
+      t,
+    )
+    if (!stocktake)
+      throw fail('stocktake_id', 'exists', 'Phiếu kiểm kê không tồn tại.')
+    if (stocktake.warehouse_id !== warehouseId)
+      throw fail(
+        'stocktake_id',
+        'same_warehouse',
+        'Phiếu kiểm kê phải cùng kho với đề xuất điều chỉnh.',
+      )
+    if (stocktake.status !== 'APPROVED')
+      throw fail(
+        'stocktake_id',
+        'approved',
+        'Chỉ được lập đề xuất từ phiếu kiểm kê đã duyệt.',
+      )
+    const [other] = await select<{ adjustment_code: string }>(
+      `SELECT adjustment_code FROM ${S}.stock_adjustments
+       WHERE stocktake_id = :stocktakeId
+         AND status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED')
+         AND id IS DISTINCT FROM CAST(:adjustmentId AS bigint)
+       LIMIT 1`,
+      { stocktakeId, adjustmentId },
+      t,
+    )
+    if (other)
+      throw new HttpError(
+        409,
+        `Phiếu kiểm kê đã có đề xuất điều chỉnh ${other.adjustment_code}; hủy hoặc từ chối đề xuất đó trước khi lập đề xuất mới.`,
+        'CONFLICT',
+      )
+    const rows = await select<{
+      id: string
+      variant_id: string
+      discrepancy: number | null
+      ver: string
+    }>(
+      `SELECT id::text AS id, variant_id::text AS variant_id,
+         (counted_qty - snapshot_qty) AS discrepancy, snapshot_stock_version::text AS ver
+       FROM ${S}.stocktake_items WHERE stocktake_id = :stocktakeId`,
+      { stocktakeId },
+      t,
+    )
+    const byVariant = new Map(rows.map((r) => [r.variant_id, r]))
+    const details = lines.flatMap((line) => {
+      const row = byVariant.get(line.variant_id)
+      if (!row || !row.discrepancy)
+        return [
+          {
+            field: `items.${line.index}.variant_id`,
+            rule: 'stocktake_discrepancy',
+            message: `SKU ${line.sku} không có chênh lệch trong phiếu kiểm kê.`,
+          },
+        ]
+      if (row.discrepancy !== line.delta)
+        return [
+          {
+            field: `items.${line.index}.delta`,
+            rule: 'stocktake_discrepancy',
+            message: `Số điều chỉnh của SKU ${line.sku} phải bằng chênh lệch kiểm kê (${row.discrepancy > 0 ? '+' : ''}${row.discrepancy}).`,
+          },
+        ]
+      return []
+    })
+    if (details.length) throw adjustmentErrors.invalidItems(details)
+    const changed = lines
+      .filter((l) => byVariant.get(l.variant_id)!.ver !== l.version)
+      .map((l) => l.sku)
+    if (changed.length)
+      throw adjustmentErrors.snapshotChanged(
+        changed,
+        'Tồn đã biến động sau kiểm kê nên chênh lệch không còn đúng; hãy lập phiếu kiểm kê mới.',
+      )
+    return new Map(
+      lines.map((l) => [l.variant_id, byVariant.get(l.variant_id)!.id]),
+    )
   }
 
   /** SKU có tồn đã thay đổi so với snapshot lúc lập. */
@@ -345,21 +447,16 @@ export function createAdjustmentStore(db: Database): AdjustmentStore {
               },
             ],
           )
-        if (input.stocktake_id)
-          // Màn kiểm kê chưa làm, chưa có phiếu kiểm kê APPROVED nào để đối chiếu dòng chênh lệch.
-          throw new HttpError(
-            422,
-            'Chưa hỗ trợ tạo đề xuất từ phiếu kiểm kê.',
-            'VALIDATION_ERROR',
-            [
-              {
-                field: 'stocktake_id',
-                rule: 'unsupported',
-                message: 'Chưa hỗ trợ tạo đề xuất từ phiếu kiểm kê.',
-              },
-            ],
-          )
         const lines = await snapshot(t, input.warehouse_id, input.items)
+        const stocktakeItems = input.stocktake_id
+          ? await stocktakeItemsFor(
+              t,
+              input.stocktake_id,
+              input.warehouse_id,
+              lines,
+              null,
+            )
+          : null
 
         // Cấp mã DC-YYYY-NNN tuần tự theo năm; khóa để hai người tạo cùng lúc không trùng số.
         const year = codeYear()
@@ -376,12 +473,13 @@ export function createAdjustmentStore(db: Database): AdjustmentStore {
         )
         const [created] = await select<{ id: string }>(
           `INSERT INTO ${S}.stock_adjustments
-             (adjustment_code, warehouse_id, reason_code, reason, created_by)
-           VALUES (:code, :warehouseId, :reasonCode, :reason, :actorId)
+             (adjustment_code, warehouse_id, stocktake_id, reason_code, reason, created_by)
+           VALUES (:code, :warehouseId, :stocktakeId, :reasonCode, :reason, :actorId)
            RETURNING id::text AS id`,
           {
             code: formatCode(year, seq?.next ?? 1),
             warehouseId: input.warehouse_id,
+            stocktakeId: input.stocktake_id,
             reasonCode: input.reason_code,
             reason: input.reason,
             actorId,
@@ -389,7 +487,7 @@ export function createAdjustmentStore(db: Database): AdjustmentStore {
           t,
         )
         if (!created) throw new Error('Adjustment insert returned no row.')
-        await writeItems(t, created.id, lines)
+        await writeItems(t, created.id, lines, stocktakeItems)
         const result = await mustDetail(created.id, t)
         await audit(t, actorId, created.id, 'CREATE', null, summary(result))
         return result
@@ -403,12 +501,21 @@ export function createAdjustmentStore(db: Database): AdjustmentStore {
         const before = await mustDetail(id, t)
         if (input.items) {
           const lines = await snapshot(t, current.warehouse_id, input.items)
+          const stocktakeItems = current.stocktake_id
+            ? await stocktakeItemsFor(
+                t,
+                current.stocktake_id,
+                current.warehouse_id,
+                lines,
+                id,
+              )
+            : null
           await exec(
             t,
             `DELETE FROM ${S}.stock_adjustment_items WHERE adjustment_id = :id`,
             { id },
           )
-          await writeItems(t, id, lines)
+          await writeItems(t, id, lines, stocktakeItems)
         }
         await exec(
           t,

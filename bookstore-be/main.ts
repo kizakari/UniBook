@@ -9,6 +9,7 @@ import { createWarehouseStore } from './modules/warehouse/store.js'
 import { createInventoryStore } from './modules/inventory/store.js'
 import { createAdjustmentStore } from './modules/stock-adjustment/store.js'
 import { createMovementStore } from './modules/stock-movement/store.js'
+import { createStocktakeStore } from './modules/stocktake/store.js'
 
 const config = readEnv()
 const db = createDatabase(config.DATABASE_URL, config.DATABASE_SSL)
@@ -22,6 +23,7 @@ try {
     inventory: createInventoryStore(db),
     adjustments: createAdjustmentStore(db),
     movements: createMovementStore(db),
+    stocktakes: createStocktakeStore(db),
     ready: () => db.sequelize.authenticate(),
     appOrigins: config.APP_ORIGINS,
     cookieSecure: config.COOKIE_SECURE,

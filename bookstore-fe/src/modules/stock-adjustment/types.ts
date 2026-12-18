@@ -97,6 +97,7 @@ export interface AdjustmentItemInput {
 
 export interface AdjustmentCreateInput {
   warehouse_id: string
+  stocktake_id?: string | null
   reason_code: ReasonCode
   reason: string
   items: AdjustmentItemInput[]

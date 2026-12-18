@@ -17,6 +17,7 @@ import {
   fakeAdjustmentStore,
   fakeInventoryStore,
   fakeMovementStore,
+  fakeStocktakeStore,
   memoryUserStore,
   memoryWarehouseStore,
 } from './support/memory.js'
@@ -54,6 +55,7 @@ async function setup(overrides: Partial<AdjustmentStore> = {}) {
     inventory: fakeInventoryStore().store,
     adjustments: adj.store,
     movements: mov.store,
+    stocktakes: fakeStocktakeStore().store,
     ready: async () => {},
     appOrigins: [ORIGIN],
     cookieSecure: false,

@@ -14,6 +14,8 @@ import type { AdjustmentStore } from '../modules/stock-adjustment/store.js'
 import { adjustmentController } from '../modules/stock-adjustment/controller.js'
 import type { MovementStore } from '../modules/stock-movement/store.js'
 import { movementController } from '../modules/stock-movement/controller.js'
+import type { StocktakeStore } from '../modules/stocktake/store.js'
+import { stocktakeController } from '../modules/stocktake/controller.js'
 import {
   loadSession,
   rejectCrossSiteWrites,
@@ -26,6 +28,7 @@ export interface Dependencies {
   inventory: InventoryStore
   adjustments: AdjustmentStore
   movements: MovementStore
+  stocktakes: StocktakeStore
   ready: () => Promise<void>
   /** Origin của FE được phép gửi thao tác ghi. */
   appOrigins: string[]
@@ -68,6 +71,7 @@ export function createApp(deps: Dependencies) {
   v1.use('/warehouses', warehouseController(deps.warehouses))
   v1.use('/stock-adjustments', adjustmentController(deps.adjustments))
   v1.use('/stock-movements', movementController(deps.movements))
+  v1.use('/stocktakes', stocktakeController(deps.stocktakes))
   app.use('/api/v1', v1)
 
   app.use((_req, _res) => {

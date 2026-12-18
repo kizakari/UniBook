@@ -44,6 +44,7 @@ import {
   QuantityChange,
 } from '../../stock-movement/components/movement-type-tag'
 import type { Movement } from '../../stock-movement/types'
+import type { StocktakeDetail } from '../../stocktake/types'
 import { warehouseListQuery } from '../../warehouse/queries'
 import { adjustmentApi } from '../api'
 import { adjustmentKeys, useAdjustmentMutation } from '../queries'
@@ -82,6 +83,24 @@ interface Draft {
 }
 
 const EMPTY: Draft = { warehouse_id: '', reason_code: '', reason: '', rows: [] }
+
+/** Đề xuất lập từ phiếu kiểm kê đã duyệt: mỗi SKU chênh lệch là một dòng, delta = chênh lệch. */
+const fromStocktake = (st: StocktakeDetail): Draft => ({
+  warehouse_id: st.warehouse_id,
+  reason_code: 'STOCKTAKE_VARIANCE',
+  reason: `Xử lý chênh lệch theo phiếu kiểm kê ${st.stocktake_code}.`,
+  rows: st.items
+    .filter((i) => (i.discrepancy_qty ?? 0) !== 0)
+    .map((i) => ({
+      variant_id: i.variant_id,
+      sku: i.sku,
+      title: i.title,
+      format: i.format,
+      base_qty: i.snapshot_qty,
+      delta: i.discrepancy_qty,
+      note: i.note ?? '',
+    })),
+})
 
 const fromDoc = (doc: AdjustmentDetail | null): Draft =>
   doc
@@ -132,11 +151,14 @@ const qty = (n: number) => n.toLocaleString('vi-VN')
 
 export function AdjustmentEditor({
   doc,
+  source,
   tab = 'detail',
   onTabChange,
 }: {
   /** null = tạo mới. */
   doc: AdjustmentDetail | null
+  /** Tạo mới từ phiếu kiểm kê đã duyệt. */
+  source?: StocktakeDetail
   tab?: EditorTab
   onTabChange?: (tab: EditorTab) => void
 }) {
@@ -149,7 +171,13 @@ export function AdjustmentEditor({
   const editable = creating || canEdit(doc.status)
   const own = doc ? isOwnAdjustment(doc, user.id) : false
 
-  const initial = useMemo(() => fromDoc(doc), [doc])
+  // Lập từ kiểm kê: kho và số điều chỉnh theo phiếu kiểm kê, chỉ được bỏ bớt dòng.
+  const linked = Boolean(source || doc?.stocktake_id)
+  const stocktakeCode = source?.stocktake_code ?? doc?.stocktake_code ?? null
+  const initial = useMemo(
+    () => (doc === null && source ? fromStocktake(source) : fromDoc(doc)),
+    [doc, source],
+  )
   const [draft, setDraft] = useState<Draft>(initial)
   // Bản mới từ server (sau khi lưu hoặc tải lại) thay cho bản đang sửa.
   useEffect(() => setDraft(initial), [initial])
@@ -212,6 +240,7 @@ export function AdjustmentEditor({
     try {
       const created = await createMutation.mutateAsync({
         warehouse_id: draft.warehouse_id,
+        stocktake_id: source?.id ?? null,
         reason_code: draft.reason_code as ReasonCode,
         reason: draft.reason.trim(),
         items: toItems(draft),
@@ -515,6 +544,9 @@ export function AdjustmentEditor({
         draft={draft}
         editable={editable}
         creating={creating}
+        linked={linked}
+        stocktakeCode={stocktakeCode}
+        stocktakeId={source?.id ?? doc?.stocktake_id ?? null}
         warehouseOptions={warehouseOptions}
         warehousesLoading={warehouses.isPending}
         onChange={(p) => {
@@ -530,6 +562,7 @@ export function AdjustmentEditor({
       <ItemsCard
         rows={draft.rows}
         editable={editable}
+        linked={linked}
         canAdd={Boolean(draft.warehouse_id)}
         onAdd={() => setPickerOpen(true)}
         onChangeRow={patchRow}
@@ -559,7 +592,9 @@ export function AdjustmentEditor({
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">
             {creating
-              ? 'Tạo đề xuất điều chỉnh tồn kho'
+              ? source
+                ? `Tạo đề xuất điều chỉnh từ ${source.stocktake_code}`
+                : 'Tạo đề xuất điều chỉnh tồn kho'
               : `Đề xuất điều chỉnh ${doc.adjustment_code}`}
           </h1>
           {creating ? (
@@ -602,6 +637,13 @@ export function AdjustmentEditor({
         />
       )}
       {doc && <ResultBox doc={doc} />}
+      {creating && source && (
+        <Alert
+          type="info"
+          showIcon
+          message={`Đề xuất được lập từ phiếu kiểm kê ${source.stocktake_code} (${source.warehouse_code}). Số điều chỉnh của từng SKU bằng chênh lệch kiểm kê và không sửa được; có thể bỏ bớt dòng.`}
+        />
+      )}
 
       {creating ? (
         detailTab
@@ -727,6 +769,9 @@ function GeneralCard({
   draft,
   editable,
   creating,
+  linked,
+  stocktakeCode,
+  stocktakeId,
   warehouseOptions,
   warehousesLoading,
   onChange,
@@ -735,6 +780,9 @@ function GeneralCard({
   draft: Draft
   editable: boolean
   creating: boolean
+  linked: boolean
+  stocktakeCode: string | null
+  stocktakeId: string | null
   warehouseOptions: { value: string; label: string }[]
   warehousesLoading: boolean
   onChange: (p: Partial<Draft>) => void
@@ -753,8 +801,8 @@ function GeneralCard({
       title="Thông tin chung đề xuất"
       extra={
         <span className="text-xs text-[#475569]">
-          {doc?.stocktake_code
-            ? `Nguồn: Phiếu kiểm kê ${doc.stocktake_code}`
+          {stocktakeCode
+            ? `Nguồn: Phiếu kiểm kê ${stocktakeCode}`
             : 'Nguồn: Đề xuất điều chỉnh độc lập'}
         </span>
       }
@@ -779,7 +827,7 @@ function GeneralCard({
             options={warehouseOptions}
             loading={warehousesLoading}
             value={draft.warehouse_id || undefined}
-            disabled={!creating}
+            disabled={!creating || linked}
             onChange={(v: string) => onChange({ warehouse_id: v })}
             showSearch
             optionFilterProp="label"
@@ -787,15 +835,27 @@ function GeneralCard({
         </label>
         <label>
           <FieldLabel>Phiếu kiểm kê liên quan</FieldLabel>
-          <Tooltip title="Liên kết phiếu kiểm kê sẽ có khi làm phần kiểm kê.">
-            <Select
-              className="w-full"
-              aria-label="Phiếu kiểm kê liên quan"
-              disabled
-              value=""
-              options={[{ value: '', label: 'Không liên kết phiếu kiểm kê' }]}
-            />
-          </Tooltip>
+          {stocktakeCode && stocktakeId ? (
+            <ReadonlyBox>
+              <Link
+                to="/admin/stocktakes/$stocktakeId"
+                params={{ stocktakeId }}
+                className="mono font-semibold text-[#006A63] hover:underline"
+              >
+                {stocktakeCode}
+              </Link>
+            </ReadonlyBox>
+          ) : (
+            <Tooltip title="Muốn lập đề xuất từ kiểm kê, mở phiếu kiểm kê đã duyệt và chọn Tạo đề xuất điều chỉnh.">
+              <Select
+                className="w-full"
+                aria-label="Phiếu kiểm kê liên quan"
+                disabled
+                value=""
+                options={[{ value: '', label: 'Không liên kết phiếu kiểm kê' }]}
+              />
+            </Tooltip>
+          )}
         </label>
         <label>
           <FieldLabel required>Mã lý do điều chỉnh</FieldLabel>
@@ -898,6 +958,7 @@ function SummaryCards({ rows }: { rows: Row[] }) {
 function ItemsCard({
   rows,
   editable,
+  linked,
   canAdd,
   onAdd,
   onChangeRow,
@@ -905,6 +966,7 @@ function ItemsCard({
 }: {
   rows: Row[]
   editable: boolean
+  linked: boolean
   canAdd: boolean
   onAdd: () => void
   onChangeRow: (variantId: string, p: Partial<Row>) => void
@@ -947,7 +1009,7 @@ function ItemsCard({
       align: 'right',
       width: 140,
       render: (delta: number | null, r) =>
-        editable ? (
+        editable && !linked ? (
           <InputNumber
             className="!w-24"
             aria-label={`Số lượng điều chỉnh ${r.sku}`}
@@ -1022,12 +1084,15 @@ function ItemsCard({
     <Card
       title="Danh sách SKU điều chỉnh"
       subtitle={
-        editable
-          ? 'Số lượng điều chỉnh là số nguyên khác 0; tồn dự kiến sau điều chỉnh không được âm.'
-          : 'Danh sách SKU ở chế độ chỉ đọc.'
+        !editable
+          ? 'Danh sách SKU ở chế độ chỉ đọc.'
+          : linked
+            ? 'Số điều chỉnh bằng chênh lệch kiểm kê; chỉ được bỏ bớt dòng.'
+            : 'Số lượng điều chỉnh là số nguyên khác 0; tồn dự kiến sau điều chỉnh không được âm.'
       }
       extra={
-        editable && (
+        editable &&
+        !linked && (
           <Tooltip title={canAdd ? '' : 'Chọn kho điều chỉnh trước.'}>
             <Button
               type="primary"

@@ -7,6 +7,7 @@ import {
   fakeInventoryStore,
   fakeAdjustmentStore,
   fakeMovementStore,
+  fakeStocktakeStore,
   memoryUserStore,
   memoryWarehouseStore,
 } from './support/memory.js'
@@ -34,6 +35,7 @@ beforeEach(async () => {
     inventory: fakeInventoryStore().store,
     adjustments: fakeAdjustmentStore().store,
     movements: fakeMovementStore().store,
+    stocktakes: fakeStocktakeStore().store,
     ready: async () => {},
     appOrigins: [ORIGIN],
     cookieSecure: false,

@@ -17,6 +17,7 @@ import {
   fakeAdjustmentStore,
   fakeInventoryStore,
   fakeMovementStore,
+  fakeStocktakeStore,
   memoryWarehouseStore,
 } from './support/memory.js'
 
@@ -48,6 +49,7 @@ function fixture(ready = async () => {}) {
     inventory: fakeInventoryStore().store,
     adjustments: fakeAdjustmentStore().store,
     movements: fakeMovementStore().store,
+    stocktakes: fakeStocktakeStore().store,
     ready,
     appOrigins: ['http://localhost:3000'],
     cookieSecure: false,
