@@ -66,15 +66,40 @@ Luồng tải trang: route → TanStack Query → server function trên server F
 
 Trang chi tiết gọi API theo slug riêng, không tìm trong danh sách đã tải. Danh sách hiện giới hạn 100 bản ghi; chưa có phân trang nghiệp vụ.
 
+## Khu quản trị (`/admin`)
+
+- Danh sách kho: http://localhost:3000/admin/warehouses.
+- Mỗi module có `types.ts` (DTO theo API_Specification), `api.ts` (gọi `/api/v1`), `mock-api.ts` (dữ liệu giả) và `queries.ts` (TanStack Query). Màn hình chỉ dùng `queries.ts`.
+- `VITE_USE_MOCK_API=true` (mặc định) dùng dữ liệu giả; đặt `false` khi backend có API thật. Dữ liệu giả về ban đầu khi tải lại trang.
+- Phải đăng nhập mới vào được `/admin` (chưa đăng nhập sẽ chuyển sang `/login?redirect=...`). Khu quản trị cần backend chạy, kể cả khi dữ liệu kho đang là dữ liệu giả.
+- Chưa chia vai trò: mọi tài khoản đã đăng nhập dùng được mọi chức năng (`ROLES_ENABLED` trong `modules/admin/current-user.ts`).
+- Khu quản trị không SSR (`ssr: false`). Style Ant Design nằm trong `@layer antd`, nên class Tailwind ghi đè được.
+
 ## API
 
-| Phương thức | Đường dẫn             | Chức năng                 |
-| ----------- | --------------------- | ------------------------- |
-| GET         | `/api/products`       | Danh sách sản phẩm        |
-| GET         | `/api/products/:slug` | Chi tiết sản phẩm         |
-| GET         | `/health`             | Kiểm tra kết nối database |
+| Phương thức | Đường dẫn             | Chức năng                   |
+| ----------- | --------------------- | --------------------------- |
+| GET         | `/api/products`       | Danh sách sản phẩm          |
+| GET         | `/api/products/:slug` | Chi tiết sản phẩm           |
+| GET         | `/health`             | Kiểm tra kết nối database   |
+| POST        | `/api/v1/auth/login`  | Đăng nhập, đặt cookie phiên |
+| POST        | `/api/v1/auth/logout` | Đăng xuất                   |
+| GET         | `/api/v1/auth/me`     | Người dùng đang đăng nhập   |
 
-Response thành công có `data`; lỗi có `error.message` và `requestId` (health có thông báo lỗi riêng). API không có thao tác tạo, sửa, xóa. Source hiện không có đăng nhập, quản trị, session, Redis hoặc client store.
+Response thành công có `data`; lỗi có `error.message` và `requestId` (health có thông báo lỗi riêng). `/api/v1` theo API_Specification: lỗi dạng `{ error: { code, message, details, request_id } }`.
+
+## Đăng nhập và tài khoản
+
+- Phiên lưu trong bảng `user_sessions` (PostgreSQL). Cookie `unibook_sid` là HttpOnly, SameSite=Lax; DB chỉ lưu SHA-256 của token. Phiên hết hạn sau 12 giờ, hoặc 30 ngày nếu chọn "Ghi nhớ đăng nhập".
+- Mật khẩu băm bằng bcrypt. Sai 5 lần trong 15 phút thì tạm khóa username đó 15 phút (đếm trong bộ nhớ của tiến trình API, khởi động lại là mất).
+- Tài khoản `INACTIVE` không đăng nhập được, và các phiên đang mở bị hủy.
+- FE chuyển tiếp `/api/v1/*` sang `API_INTERNAL_URL`, nên cookie là first-party. Thao tác ghi từ origin ngoài `APP_ORIGINS` bị từ chối (403 `CSRF_REJECTED`). Khi chạy HTTPS, đặt `COOKIE_SECURE=true`.
+- Không có màn hình quản lý user. Dùng dòng lệnh:
+
+      pnpm user seed-dev                          # tạo admin, qlkho, nvkho, qlsp (mật khẩu: DEV_SEED_PASSWORD trong .env)
+      pnpm user create <username> "<Tên hiển thị>" # hỏi mật khẩu
+      pnpm user password <username>
+      pnpm user disable <username>                # hoặc enable
 
 ## Kiểm tra và build
 

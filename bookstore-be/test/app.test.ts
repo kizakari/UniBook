@@ -33,7 +33,14 @@ function fixture(ready = async () => {}) {
         return book
       },
     },
+    auth: {
+      login: async () => Promise.reject(new Error('not used')),
+      authenticate: async () => null,
+      logout: async () => {},
+    },
     ready,
+    appOrigins: ['http://localhost:3000'],
+    cookieSecure: false,
   })
 }
 

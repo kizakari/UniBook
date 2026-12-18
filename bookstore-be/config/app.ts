@@ -1,5 +1,4 @@
-import express from 'express'
-import type { ErrorRequestHandler } from 'express'
+import express, { Router } from 'express'
 import helmet from 'helmet'
 import { randomUUID } from 'node:crypto'
 
@@ -7,6 +6,15 @@ import { errorHandler, HttpError } from './lib/errors.js'
 
 import type { BooksModel } from '../modules/catalog/model.js'
 import { booksController } from '../modules/catalog/controller.js'
+
+import type { AuthService } from '../modules/auth/service.js'
+import { authController } from '../modules/auth/controller.js'
+
+import {
+  loadSession,
+  rejectCrossSiteWrites,
+  requireAuth,
+} from '../modules/auth/middleware.js'
 
 import type { CategoriesService } from '../modules/categories/service.js'
 import { categoriesController } from '../modules/categories/controller.js'
@@ -17,43 +25,15 @@ import { categoriesController } from '../modules/categories/controller.js'
 
 export interface Dependencies {
   books: BooksModel
+  auth: AuthService
   categories?: CategoriesService
   ready: () => Promise<void>
+  appOrigins: string[]
+  cookieSecure: boolean
 }
 
 // ========================================
-// 2. JSON parsing error handler
-// ========================================
-
-const jsonErrorHandler: ErrorRequestHandler = (
-  error: unknown,
-  _req,
-  _res,
-  next,
-) => {
-  if (
-    error instanceof SyntaxError &&
-    'type' in error &&
-    error.type === 'entity.parse.failed'
-  ) {
-    next(new HttpError(400, 'Dữ liệu JSON không hợp lệ.'))
-    return
-  }
-
-  if (
-    error instanceof Error &&
-    'type' in error &&
-    error.type === 'entity.too.large'
-  ) {
-    next(new HttpError(413, 'Dữ liệu gửi lên quá lớn.'))
-    return
-  }
-
-  next(error)
-}
-
-// ========================================
-// 3. Create Express application
+// 2. Create Express application
 // ========================================
 
 export function createApp(deps: Dependencies) {
@@ -64,6 +44,8 @@ export function createApp(deps: Dependencies) {
   // ----------------------------------------
 
   app.disable('x-powered-by')
+
+  app.set('trust proxy', 'loopback')
 
   // ----------------------------------------
   // Request ID
@@ -79,14 +61,6 @@ export function createApp(deps: Dependencies) {
   // ----------------------------------------
 
   app.use(helmet())
-
-  // ----------------------------------------
-  // JSON body parser
-  // ----------------------------------------
-
-  app.use(express.json())
-
-  app.use(jsonErrorHandler)
 
   // ----------------------------------------
   // Health check
@@ -111,30 +85,76 @@ export function createApp(deps: Dependencies) {
   })
 
   // ----------------------------------------
-  // Existing product catalog routes
+  // Public product catalog
   // ----------------------------------------
 
   app.use('/api/products', booksController(deps.books))
+
+  // ========================================
+  // 3. Admin API Router
+  // ========================================
+
+  const v1 = Router()
+
+  v1.use((_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store')
+    next()
+  })
+
+  // ----------------------------------------
+  // CSRF protection
+  // ----------------------------------------
+
+  v1.use(rejectCrossSiteWrites(deps.appOrigins))
+
+  // ----------------------------------------
+  // JSON body parser
+  // ----------------------------------------
+
+  v1.use(express.json({ limit: '100kb' }))
+
+  // ----------------------------------------
+  // Session middleware
+  // ----------------------------------------
+
+  v1.use(loadSession(deps.auth))
+
+  // ----------------------------------------
+  // Authentication routes
+  // ----------------------------------------
+
+  v1.use(
+    '/auth',
+    authController(deps.auth, {
+      cookieSecure: deps.cookieSecure,
+    }),
+  )
 
   // ----------------------------------------
   // PRO-01: Category management routes
   // ----------------------------------------
 
   if (deps.categories) {
-    app.use('/api/v1/categories', categoriesController(deps.categories))
+    v1.use(
+      '/categories',
+      requireAuth,
+      categoriesController(deps.categories),
+    )
   }
 
   // ----------------------------------------
-  // Route not found
+  // Register API version
   // ----------------------------------------
+
+  app.use('/api/v1', v1)
+
+  // ========================================
+  // 4. Error handling
+  // ========================================
 
   app.use((_req, _res) => {
     throw new HttpError(404, 'Không tìm thấy tài nguyên.')
   })
-
-  // ----------------------------------------
-  // Global error handler
-  // ----------------------------------------
 
   app.use(errorHandler)
 

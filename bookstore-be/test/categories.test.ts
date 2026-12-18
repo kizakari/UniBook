@@ -2,6 +2,7 @@ import request from 'supertest'
 import { describe, expect, it, vi } from 'vitest'
 import type { Transaction } from 'sequelize'
 
+import { SESSION_COOKIE } from '../modules/auth/middleware.js'
 import { createApp } from '../config/app.js'
 import type { CategoryModel } from '../config/database.js'
 
@@ -22,6 +23,9 @@ import type { CategoryDto } from '../modules/categories/types.js'
 // ========================================
 
 const BASE_URL = '/api/v1/categories'
+
+const TEST_SESSION_TOKEN = 'test-category-session'
+const TEST_COOKIE = `${SESSION_COOKIE}=${TEST_SESSION_TOKEN}`
 
 const createdAt = new Date('2026-12-18T08:00:00.000Z')
 const updatedAt = new Date('2026-12-18T09:00:00.000Z')
@@ -143,6 +147,23 @@ function fixture() {
         throw new Error('Not implemented')
       },
     },
+    auth: {
+      login: async () => {
+        throw new Error('Login is not used in category tests')
+      },
+      authenticate: async (token) => {
+        if (token !== TEST_SESSION_TOKEN) return null
+        return {
+          id: '1',
+          username: 'qlsp',
+          display_name: 'Quản lý sản phẩm',
+          roles: [],
+        }
+      },
+      logout: async () => {},
+    },
+    appOrigins: ['http://localhost:3000'],
+    cookieSecure: false,
     categories: service,
     ready: async () => {},
   })
@@ -203,7 +224,10 @@ describe('API-006 - GET /api/v1/categories', () => {
   it('TC-CAT-007: Get category list successfully', async () => {
     const { app } = fixture()
 
-    const response = await request(app).get(BASE_URL).expect(200)
+    const response = await request(app)
+      .get(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .expect(200)
 
     expect(response.body.data).toHaveLength(1)
     expect(response.body.data[0].name).toBe('Giáo trình')
@@ -218,7 +242,7 @@ describe('API-006 - GET /api/v1/categories', () => {
   it('TC-CAT-008: Apply default pagination', async () => {
     const { app, model } = fixture()
 
-    await request(app).get(BASE_URL).expect(200)
+    await request(app).get(BASE_URL).set('Cookie', TEST_COOKIE).expect(200)
 
     expect(model.list).toHaveBeenCalledWith({
       page: 1,
@@ -231,6 +255,7 @@ describe('API-006 - GET /api/v1/categories', () => {
 
     await request(app)
       .get(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .query({ keyword: 'Giáo trình' })
       .expect(200)
 
@@ -244,7 +269,11 @@ describe('API-006 - GET /api/v1/categories', () => {
   it('TC-CAT-010: Filter categories by status', async () => {
     const { app, model } = fixture()
 
-    await request(app).get(BASE_URL).query({ status: 'ACTIVE' }).expect(200)
+    await request(app)
+      .get(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .query({ status: 'ACTIVE' })
+      .expect(200)
 
     expect(model.list).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -256,7 +285,11 @@ describe('API-006 - GET /api/v1/categories', () => {
   it('TC-CAT-011: Filter categories by parent ID', async () => {
     const { app, model } = fixture()
 
-    await request(app).get(BASE_URL).query({ parent_id: '1' }).expect(200)
+    await request(app)
+      .get(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .query({ parent_id: '1' })
+      .expect(200)
 
     expect(model.list).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -268,7 +301,11 @@ describe('API-006 - GET /api/v1/categories', () => {
   it('TC-CAT-012: Apply custom pagination', async () => {
     const { app, model } = fixture()
 
-    await request(app).get(BASE_URL).query({ page: 2, limit: 5 }).expect(200)
+    await request(app)
+      .get(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .query({ page: 2, limit: 5 })
+      .expect(200)
 
     expect(model.list).toHaveBeenCalledWith({
       page: 2,
@@ -288,7 +325,10 @@ describe('API-006 - GET /api/v1/categories', () => {
       },
     })
 
-    const response = await request(app).get(BASE_URL).expect(200)
+    const response = await request(app)
+      .get(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .expect(200)
 
     expect(response.body.data).toEqual([])
     expect(response.body.meta.total).toBe(0)
@@ -297,31 +337,51 @@ describe('API-006 - GET /api/v1/categories', () => {
   it('TC-CAT-014: Reject page equal to zero', async () => {
     const { app } = fixture()
 
-    await request(app).get(BASE_URL).query({ page: 0 }).expect(422)
+    await request(app)
+      .get(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .query({ page: 0 })
+      .expect(422)
   })
 
   it('TC-CAT-015: Reject negative page', async () => {
     const { app } = fixture()
 
-    await request(app).get(BASE_URL).query({ page: -1 }).expect(422)
+    await request(app)
+      .get(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .query({ page: -1 })
+      .expect(422)
   })
 
   it('TC-CAT-016: Reject limit greater than 100', async () => {
     const { app } = fixture()
 
-    await request(app).get(BASE_URL).query({ limit: 101 }).expect(422)
+    await request(app)
+      .get(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .query({ limit: 101 })
+      .expect(422)
   })
 
   it('TC-CAT-017: Reject invalid status', async () => {
     const { app } = fixture()
 
-    await request(app).get(BASE_URL).query({ status: 'DELETED' }).expect(422)
+    await request(app)
+      .get(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .query({ status: 'DELETED' })
+      .expect(422)
   })
 
   it('TC-CAT-018: Reject unknown query parameters', async () => {
     const { app } = fixture()
 
-    await request(app).get(BASE_URL).query({ unknown: 'value' }).expect(422)
+    await request(app)
+      .get(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .query({ unknown: 'value' })
+      .expect(422)
   })
 })
 
@@ -333,7 +393,10 @@ describe('GET /api/v1/categories/:category_id', () => {
   it('TC-CAT-019: Get category by ID successfully', async () => {
     const { app } = fixture()
 
-    const response = await request(app).get(`${BASE_URL}/1`).expect(200)
+    const response = await request(app)
+      .get(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
+      .expect(200)
 
     expect(response.body.data.id).toBe('1')
     expect(response.body.data.name).toBe('Giáo trình')
@@ -342,7 +405,10 @@ describe('GET /api/v1/categories/:category_id', () => {
   it('TC-CAT-020: Return category ETag', async () => {
     const { app, etag } = fixture()
 
-    const response = await request(app).get(`${BASE_URL}/1`).expect(200)
+    const response = await request(app)
+      .get(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
+      .expect(200)
 
     expect(response.headers.etag).toBe(etag)
   })
@@ -352,19 +418,28 @@ describe('GET /api/v1/categories/:category_id', () => {
 
     model.findById.mockResolvedValueOnce(null)
 
-    await request(app).get(`${BASE_URL}/999`).expect(404)
+    await request(app)
+      .get(`${BASE_URL}/999`)
+      .set('Cookie', TEST_COOKIE)
+      .expect(404)
   })
 
   it('TC-CAT-022: Reject invalid category ID', async () => {
     const { app } = fixture()
 
-    await request(app).get(`${BASE_URL}/abc`).expect(422)
+    await request(app)
+      .get(`${BASE_URL}/abc`)
+      .set('Cookie', TEST_COOKIE)
+      .expect(422)
   })
 
   it('TC-CAT-023: Reject category ID exceeding BIGINT', async () => {
     const { app } = fixture()
 
-    await request(app).get(`${BASE_URL}/9223372036854775808`).expect(422)
+    await request(app)
+      .get(`${BASE_URL}/9223372036854775808`)
+      .set('Cookie', TEST_COOKIE)
+      .expect(422)
   })
 })
 
@@ -378,6 +453,7 @@ describe('API-007 - POST /api/v1/categories', () => {
 
     const response = await request(app)
       .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .send({
         name: 'Kỹ thuật phần mềm',
       })
@@ -404,6 +480,7 @@ describe('API-007 - POST /api/v1/categories', () => {
 
     const response = await request(app)
       .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .send({
         name: 'Lập trình Java',
         parent_id: '1',
@@ -420,6 +497,7 @@ describe('API-007 - POST /api/v1/categories', () => {
 
     const response = await request(app)
       .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .send({
         name: 'Toán học',
       })
@@ -434,6 +512,7 @@ describe('API-007 - POST /api/v1/categories', () => {
 
     const response = await request(app)
       .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .send({
         name: '   Toán học   ',
       })
@@ -445,7 +524,11 @@ describe('API-007 - POST /api/v1/categories', () => {
   it('TC-CAT-028: Reject missing category name', async () => {
     const { app, model } = fixture()
 
-    await request(app).post(BASE_URL).send({}).expect(422)
+    await request(app)
+      .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .send({})
+      .expect(422)
 
     expect(model.create).not.toHaveBeenCalled()
   })
@@ -453,13 +536,21 @@ describe('API-007 - POST /api/v1/categories', () => {
   it('TC-CAT-029: Reject empty category name', async () => {
     const { app } = fixture()
 
-    await request(app).post(BASE_URL).send({ name: '' }).expect(422)
+    await request(app)
+      .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .send({ name: '' })
+      .expect(422)
   })
 
   it('TC-CAT-030: Reject whitespace-only name', async () => {
     const { app } = fixture()
 
-    await request(app).post(BASE_URL).send({ name: '     ' }).expect(422)
+    await request(app)
+      .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .send({ name: '     ' })
+      .expect(422)
   })
 
   it('TC-CAT-031: Reject name exceeding 255 characters', async () => {
@@ -467,6 +558,7 @@ describe('API-007 - POST /api/v1/categories', () => {
 
     await request(app)
       .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .send({ name: 'a'.repeat(256) })
       .expect(422)
   })
@@ -476,7 +568,11 @@ describe('API-007 - POST /api/v1/categories', () => {
 
     model.findBySlug.mockResolvedValueOnce(category)
 
-    await request(app).post(BASE_URL).send({ name: 'Giáo trình' }).expect(409)
+    await request(app)
+      .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .send({ name: 'Giáo trình' })
+      .expect(409)
 
     expect(model.create).not.toHaveBeenCalled()
   })
@@ -488,6 +584,7 @@ describe('API-007 - POST /api/v1/categories', () => {
 
     await request(app)
       .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .send({
         name: 'Danh mục con',
         parent_id: '999',
@@ -508,6 +605,7 @@ describe('API-007 - POST /api/v1/categories', () => {
 
     await request(app)
       .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .send({
         name: 'Danh mục con',
         parent_id: '1',
@@ -522,6 +620,7 @@ describe('API-007 - POST /api/v1/categories', () => {
 
     await request(app)
       .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .send({
         name: 'Toán học',
         status: 'INACTIVE',
@@ -534,6 +633,7 @@ describe('API-007 - POST /api/v1/categories', () => {
 
     await request(app)
       .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .send({
         name: 'Toán học',
         slug: 'toan-hoc',
@@ -546,6 +646,7 @@ describe('API-007 - POST /api/v1/categories', () => {
 
     await request(app)
       .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .send({
         name: 'Toán học',
         parent_id: 1,
@@ -564,6 +665,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     const response = await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         name: 'Giáo trình đại học',
@@ -580,6 +682,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     const response = await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         slug: 'giao-trinh-dai-hoc',
@@ -594,6 +697,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     const response = await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         description: 'Mô tả mới',
@@ -608,6 +712,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     const response = await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         description: null,
@@ -629,6 +734,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     const response = await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         parent_id: '2',
@@ -652,6 +758,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     const response = await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         parent_id: null,
@@ -666,6 +773,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({})
       .expect(422)
@@ -676,6 +784,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         parent_id: '1',
@@ -699,6 +808,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         parent_id: '3',
@@ -720,6 +830,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         slug: 'toan-hoc',
@@ -736,6 +847,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     await request(app)
       .patch(`${BASE_URL}/999`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         name: 'Tên mới',
@@ -748,6 +860,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .send({
         name: 'Tên mới',
       })
@@ -761,6 +874,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', '"outdated-version"')
       .send({
         name: 'Tên mới',
@@ -775,6 +889,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         status: 'INACTIVE',
@@ -787,6 +902,7 @@ describe('API-008 - PATCH /api/v1/categories/:category_id', () => {
 
     const response = await request(app)
       .patch(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         name: 'Tên danh mục mới',
@@ -808,6 +924,7 @@ describe('API-009 - POST /api/v1/categories/:category_id/deactivate', () => {
 
     const response = await request(app)
       .post(`${BASE_URL}/1/deactivate`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         reason: 'Không còn sử dụng',
@@ -824,6 +941,7 @@ describe('API-009 - POST /api/v1/categories/:category_id/deactivate', () => {
 
     const response = await request(app)
       .post(`${BASE_URL}/1/deactivate`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({})
       .expect(200)
@@ -838,6 +956,7 @@ describe('API-009 - POST /api/v1/categories/:category_id/deactivate', () => {
 
     await request(app)
       .post(`${BASE_URL}/1/deactivate`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({})
       .expect(409)
@@ -852,6 +971,7 @@ describe('API-009 - POST /api/v1/categories/:category_id/deactivate', () => {
 
     const response = await request(app)
       .post(`${BASE_URL}/1/deactivate`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({})
       .expect(200)
@@ -874,6 +994,7 @@ describe('API-009 - POST /api/v1/categories/:category_id/deactivate', () => {
 
     const response = await request(app)
       .post(`${BASE_URL}/1/deactivate`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({})
       .expect(200)
@@ -889,6 +1010,7 @@ describe('API-009 - POST /api/v1/categories/:category_id/deactivate', () => {
 
     await request(app)
       .post(`${BASE_URL}/999/deactivate`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({})
       .expect(404)
@@ -897,7 +1019,11 @@ describe('API-009 - POST /api/v1/categories/:category_id/deactivate', () => {
   it('TC-CAT-059: Reject missing If-Match header', async () => {
     const { app, model } = fixture()
 
-    await request(app).post(`${BASE_URL}/1/deactivate`).send({}).expect(428)
+    await request(app)
+      .post(`${BASE_URL}/1/deactivate`)
+      .set('Cookie', TEST_COOKIE)
+      .send({})
+      .expect(428)
 
     expect(model.deactivate).not.toHaveBeenCalled()
   })
@@ -907,6 +1033,7 @@ describe('API-009 - POST /api/v1/categories/:category_id/deactivate', () => {
 
     await request(app)
       .post(`${BASE_URL}/1/deactivate`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', '"stale-version"')
       .send({})
       .expect(412)
@@ -919,6 +1046,7 @@ describe('API-009 - POST /api/v1/categories/:category_id/deactivate', () => {
 
     await request(app)
       .post(`${BASE_URL}/1/deactivate`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         reason: 123,
@@ -931,6 +1059,7 @@ describe('API-009 - POST /api/v1/categories/:category_id/deactivate', () => {
 
     await request(app)
       .post(`${BASE_URL}/1/deactivate`)
+      .set('Cookie', TEST_COOKIE)
       .set('If-Match', etag)
       .send({
         reason: 'Không còn sử dụng',
@@ -950,6 +1079,7 @@ describe('PRO-01 - Error handling', () => {
 
     await request(app)
       .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .set('Content-Type', 'application/json')
       .send('{"name":')
       .expect(400)
@@ -958,7 +1088,10 @@ describe('PRO-01 - Error handling', () => {
   it('TC-CAT-064: Return request ID header', async () => {
     const { app } = fixture()
 
-    const response = await request(app).get(BASE_URL).expect(200)
+    const response = await request(app)
+      .get(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .expect(200)
 
     expect(response.headers['x-request-id']).toBeDefined()
   })
@@ -968,6 +1101,7 @@ describe('PRO-01 - Error handling', () => {
 
     const response = await request(app)
       .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
       .send({
         name: '',
       })
@@ -981,6 +1115,92 @@ describe('PRO-01 - Error handling', () => {
   it('TC-CAT-066: Reject unsupported DELETE request', async () => {
     const { app } = fixture()
 
-    await request(app).delete(`${BASE_URL}/1`).expect(404)
+    await request(app)
+      .delete(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
+      .expect(404)
+  })
+})
+
+// ========================================
+// 11. Authentication
+// ========================================
+
+describe('PRO-01 - Authentication', () => {
+  it('TC-CAT-067: Reject unauthenticated category list', async () => {
+    const { app, model } = fixture()
+
+    await request(app).get(BASE_URL).expect(401)
+
+    expect(model.list).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-068: Reject unauthenticated category detail', async () => {
+    const { app, model } = fixture()
+
+    await request(app).get(`${BASE_URL}/1`).expect(401)
+
+    expect(model.findById).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-069: Reject unauthenticated category creation', async () => {
+    const { app, model } = fixture()
+
+    await request(app)
+      .post(BASE_URL)
+      .send({ name: 'Danh mục thử nghiệm' })
+      .expect(401)
+
+    expect(model.create).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-070: Reject unauthenticated category update', async () => {
+    const { app, model, etag } = fixture()
+
+    await request(app)
+      .patch(`${BASE_URL}/1`)
+      .set('If-Match', etag)
+      .send({ name: 'Danh mục thử nghiệm' })
+      .expect(401)
+
+    expect(model.update).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-071: Reject unauthenticated deactivation', async () => {
+    const { app, model, etag } = fixture()
+
+    await request(app)
+      .post(`${BASE_URL}/1/deactivate`)
+      .set('If-Match', etag)
+      .send({})
+      .expect(401)
+
+    expect(model.deactivate).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-072: Reject invalid session', async () => {
+    const { app, model } = fixture()
+
+    await request(app)
+      .get(BASE_URL)
+      .set('Cookie', `${SESSION_COOKIE}=invalid-session`)
+      .expect(401)
+
+    expect(model.list).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-073: Reject cross-site write request', async () => {
+    const { app, model } = fixture()
+
+    const response = await request(app)
+      .post(BASE_URL)
+      .set('Cookie', TEST_COOKIE)
+      .set('Origin', 'https://untrusted.example')
+      .set('Sec-Fetch-Site', 'cross-site')
+      .send({ name: 'Danh mục thử nghiệm' })
+      .expect(403)
+
+    expect(response.body.error.code).toBe('CSRF_REJECTED')
+    expect(model.create).not.toHaveBeenCalled()
   })
 })
