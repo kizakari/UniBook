@@ -8,6 +8,8 @@ import { createBooksModel } from './modules/catalog/model.js'
 import { createAuthService } from './modules/auth/service.js'
 import { createUserStore } from './modules/auth/store.js'
 
+import { createAuthorsService } from './modules/authors/service.js'
+import { createAuthorsModel } from './modules/authors/model.js'
 import { createCategoriesModel } from './modules/categories/model.js'
 import { createCategoriesService } from './modules/categories/service.js'
 
@@ -51,13 +53,14 @@ try {
   // ----------------------------------------
 
   const app = createApp({
-  books: booksModel,
-  categories: categoriesService,
-  auth: createAuthService(createUserStore(db)),
-  ready: () => db.sequelize.authenticate(),
-  appOrigins: config.APP_ORIGINS,
-  cookieSecure: config.COOKIE_SECURE,
-})
+    books: booksModel,
+    categories: categoriesService,
+    authors: createAuthorsService(createAuthorsModel(db)),
+    auth: createAuthService(createUserStore(db)),
+    ready: () => db.sequelize.authenticate(),
+    appOrigins: config.APP_ORIGINS,
+    cookieSecure: config.COOKIE_SECURE,
+  })
 
   // ----------------------------------------
   // HTTP server

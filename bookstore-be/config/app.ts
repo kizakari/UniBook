@@ -16,6 +16,8 @@ import {
   requireAuth,
 } from '../modules/auth/middleware.js'
 
+import { authorsController } from '../modules/authors/controller.js'
+import type { AuthorsService } from '../modules/authors/service.js'
 import type { CategoriesService } from '../modules/categories/service.js'
 import { categoriesController } from '../modules/categories/controller.js'
 
@@ -26,6 +28,7 @@ import { categoriesController } from '../modules/categories/controller.js'
 export interface Dependencies {
   books: BooksModel
   auth: AuthService
+  authors?: AuthorsService
   categories?: CategoriesService
   ready: () => Promise<void>
   appOrigins: string[]
@@ -135,11 +138,15 @@ export function createApp(deps: Dependencies) {
   // ----------------------------------------
 
   if (deps.categories) {
-    v1.use(
-      '/categories',
-      requireAuth,
-      categoriesController(deps.categories),
-    )
+    v1.use('/categories', requireAuth, categoriesController(deps.categories))
+  }
+
+  // ----------------------------------------
+  // PRO-02: Author management
+  // ----------------------------------------
+
+  if (deps.authors) {
+    v1.use('/authors', requireAuth, authorsController(deps.authors))
   }
 
   // ----------------------------------------

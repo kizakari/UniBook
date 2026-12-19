@@ -23,7 +23,7 @@ export interface NavItem {
   icon: ReactNode
 
   /** Đường dẫn đã có màn hình. Bỏ trống = chưa làm, hiện mờ. */
-  to?: '/admin/warehouses' | '/admin/categories'
+  to?: '/admin/warehouses' | '/admin/categories' | '/admin/authors'
 }
 
 // ========================================
@@ -54,6 +54,7 @@ export const NAV_GROUPS: NavGroup[] = [
       },
       {
         label: 'Tác giả',
+        to: '/admin/authors',
         icon: <UserOutlined />,
       },
       {
