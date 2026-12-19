@@ -16,6 +16,8 @@ import {
   requireAuth,
 } from '../modules/auth/middleware.js'
 
+import type { Database } from './database.js'
+import { productsController } from '../modules/products/controller.js'
 import { authorsController } from '../modules/authors/controller.js'
 import type { AuthorsService } from '../modules/authors/service.js'
 import type { CategoriesService } from '../modules/categories/service.js'
@@ -28,6 +30,7 @@ import { categoriesController } from '../modules/categories/controller.js'
 export interface Dependencies {
   books: BooksModel
   auth: AuthService
+  productDb?: Database
   authors?: AuthorsService
   categories?: CategoriesService
   ready: () => Promise<void>
@@ -152,6 +155,11 @@ export function createApp(deps: Dependencies) {
   // ----------------------------------------
   // Register API version
   // ----------------------------------------
+
+  if (deps.productDb) {
+    v1.use(['/products', '/variants'], requireAuth)
+    v1.use(productsController(deps.productDb))
+  }
 
   app.use('/api/v1', v1)
 

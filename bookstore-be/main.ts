@@ -54,6 +54,7 @@ try {
 
   const app = createApp({
     books: booksModel,
+    productDb: db,
     categories: categoriesService,
     authors: createAuthorsService(createAuthorsModel(db)),
     auth: createAuthService(createUserStore(db)),
