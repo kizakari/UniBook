@@ -111,6 +111,16 @@ function fixture() {
         }),
       ),
 
+    reactivate: vi
+      .fn<CategoriesModel['reactivate']>()
+      .mockImplementation(async (current) =>
+        createMockCategory({
+          ...current,
+          status: 'ACTIVE',
+          updatedAt: new Date('2026-12-18T10:00:00.000Z'),
+        }),
+      ),
+
     deactivate: vi
       .fn<CategoriesModel['deactivate']>()
       .mockImplementation(async (currentCategory) =>
@@ -1202,5 +1212,134 @@ describe('PRO-01 - Authentication', () => {
 
     expect(response.body.error.code).toBe('CSRF_REJECTED')
     expect(model.create).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /api/v1/categories/:category_id/reactivate', () => {
+  function setup(parentId: string | null = null) {
+    const f = fixture()
+    const row = createMockCategory({ status: 'INACTIVE', parentId })
+    f.model.findById.mockResolvedValue(row)
+    const version = generateCategoryETag(mapCategoryToDto(row))
+    const post = (id = '1') =>
+      request(f.app)
+        .post(`${BASE_URL}/${id}/reactivate`)
+        .set('Cookie', TEST_COOKIE)
+    return { ...f, row, version, post }
+  }
+
+  it('TC-CAT-074: Reactivate a root without changing children or products', async () => {
+    const f = setup()
+    const res = await f.post().set('If-Match', f.version).send({}).expect(200)
+    expect(res.body.data).toMatchObject({
+      id: '1',
+      status: 'ACTIVE',
+      slug: f.row.slug,
+      parent_id: null,
+    })
+    expect(res.headers.etag).toBe(generateCategoryETag(res.body.data))
+    expect(res.headers.etag).not.toBe(f.version)
+    expect(f.model.reactivate).toHaveBeenCalledOnce()
+    expect(f.model.reactivate).toHaveBeenCalledWith(f.row, f.transaction)
+    expect(f.model.update).not.toHaveBeenCalled()
+    expect(f.model.countProducts).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-075: Reactivate child of an active parent', async () => {
+    const f = setup('2')
+    f.model.findById
+      .mockResolvedValueOnce(f.row)
+      .mockResolvedValueOnce(createMockCategory({ id: '2' }))
+    const res = await f.post().set('If-Match', f.version).send({}).expect(200)
+    expect(res.body.data).toMatchObject({ status: 'ACTIVE', parent_id: '2' })
+    expect(f.model.findById).toHaveBeenCalledWith('2', f.transaction)
+  })
+
+  it('TC-CAT-076: Reject inactive parent', async () => {
+    const f = setup('2')
+    f.model.findById
+      .mockResolvedValueOnce(f.row)
+      .mockResolvedValueOnce(
+        createMockCategory({ id: '2', status: 'INACTIVE' }),
+      )
+    await f.post().set('If-Match', f.version).send({}).expect(409)
+    expect(f.model.reactivate).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-077: Reject missing parent', async () => {
+    const f = setup('2')
+    f.model.findById.mockResolvedValueOnce(f.row).mockResolvedValueOnce(null)
+    await f.post().set('If-Match', f.version).send({}).expect(422)
+    expect(f.model.reactivate).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-078: Reject already active category', async () => {
+    const f = setup()
+    f.model.findById.mockResolvedValue(f.category)
+    await f.post().set('If-Match', f.etag).send({}).expect(409)
+    expect(f.model.reactivate).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-079: Reject missing category', async () => {
+    const f = setup()
+    f.model.findById.mockResolvedValue(null)
+    await f.post().set('If-Match', f.version).send({}).expect(404)
+    expect(f.model.reactivate).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-080: Require If-Match', async () => {
+    const f = setup()
+    await f.post().send({}).expect(428)
+    expect(f.model.reactivate).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-081: Reject stale version after another edit', async () => {
+    const f = setup()
+    f.model.findById.mockResolvedValue(
+      createMockCategory({ status: 'INACTIVE', name: 'Tên khác' }),
+    )
+    await f.post().set('If-Match', f.version).send({}).expect(412)
+    expect(f.model.reactivate).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-082: Reject supplied status', async () => {
+    const f = setup()
+    await f
+      .post()
+      .set('If-Match', f.version)
+      .send({ status: 'ACTIVE' })
+      .expect(422)
+    expect(f.model.reactivate).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-083: Reject BIGINT overflow', async () => {
+    const f = setup()
+    await f
+      .post('9223372036854775808')
+      .set('If-Match', f.version)
+      .send({})
+      .expect(422)
+    expect(f.model.reactivate).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-084: Require authentication', async () => {
+    const f = setup()
+    await request(f.app)
+      .post(`${BASE_URL}/1/reactivate`)
+      .set('If-Match', f.version)
+      .send({})
+      .expect(401)
+    expect(f.model.reactivate).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-085: Reject cross-site write', async () => {
+    const f = setup()
+    await f
+      .post()
+      .set('Origin', 'https://untrusted.example')
+      .set('If-Match', f.version)
+      .send({})
+      .expect(403)
+    expect(f.model.reactivate).not.toHaveBeenCalled()
   })
 })

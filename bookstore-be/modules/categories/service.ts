@@ -40,6 +40,8 @@ export interface CategoriesService {
     ifMatch?: string,
   ): Promise<CategoryResponse>
 
+  reactivate(id: string, ifMatch?: string): Promise<CategoryResponse>
+
   deactivate(
     id: string,
     input: DeactivateCategoryInput,
@@ -353,6 +355,25 @@ export function createCategoriesService(
         return {
           data: mapCategoryToDto(updatedCategory),
         }
+      })
+    },
+
+    // ========================================
+    // Reactivate category
+    // ========================================
+
+    async reactivate(id, ifMatch) {
+      return executeTransaction(async (transaction) => {
+        const category = await requireCategory(id, transaction)
+        validateCategoryVersion(category, ifMatch)
+        if (category.status !== 'INACTIVE') {
+          throw new HttpError(409, 'Danh mục đang hoạt động.')
+        }
+
+        // Reads the parent under the same row lock as other category writes.
+        await validateParentCategory(category.parentId, transaction)
+        const updated = await model.reactivate(category, transaction)
+        return { data: mapCategoryToDto(updated) }
       })
     },
 

@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as ProductsIndexRouteImport } from './routes/products.index'
 import { Route as ProductsSlugRouteImport } from './routes/products.$slug'
+import { Route as AdminCategoriesIndexRouteImport } from './routes/admin/categories/index'
 import { Route as AdminWarehousesIndexRouteImport } from './routes/admin/warehouses/index'
 import { Route as AdminWarehousesWarehouseIdRouteImport } from './routes/admin/warehouses/$warehouseId'
 import { Route as AdminWarehousesNewRouteImport } from './routes/admin/warehouses/new'
@@ -49,6 +50,11 @@ const ProductsSlugRoute = ProductsSlugRouteImport.update({
   path: '/products/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminCategoriesIndexRoute = AdminCategoriesIndexRouteImport.update({
+  id: '/categories/',
+  path: '/categories/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminWarehousesIndexRoute = AdminWarehousesIndexRouteImport.update({
   id: '/warehouses/',
   path: '/warehouses/',
@@ -75,6 +81,7 @@ export interface FileRoutesByFullPath {
   '/products/': typeof ProductsIndexRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/categories/': typeof AdminCategoriesIndexRoute
   '/admin/warehouses/': typeof AdminWarehousesIndexRoute
 }
 export interface FileRoutesByTo {
@@ -85,6 +92,7 @@ export interface FileRoutesByTo {
   '/products': typeof ProductsIndexRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/categories': typeof AdminCategoriesIndexRoute
   '/admin/warehouses': typeof AdminWarehousesIndexRoute
 }
 export interface FileRoutesById {
@@ -97,6 +105,7 @@ export interface FileRoutesById {
   '/products/': typeof ProductsIndexRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/categories/': typeof AdminCategoriesIndexRoute
   '/admin/warehouses/': typeof AdminWarehousesIndexRoute
 }
 export interface FileRouteTypes {
@@ -110,6 +119,7 @@ export interface FileRouteTypes {
     | '/products/'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
+    | '/admin/categories/'
     | '/admin/warehouses/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -120,6 +130,7 @@ export interface FileRouteTypes {
     | '/products'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
+    | '/admin/categories'
     | '/admin/warehouses'
   id:
     | '__root__'
@@ -131,6 +142,7 @@ export interface FileRouteTypes {
     | '/products/'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
+    | '/admin/categories/'
     | '/admin/warehouses/'
   fileRoutesById: FileRoutesById
 }
@@ -186,6 +198,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProductsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/categories/': {
+      id: '/admin/categories/'
+      path: '/categories'
+      fullPath: '/admin/categories/'
+      preLoaderRoute: typeof AdminCategoriesIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/warehouses/': {
       id: '/admin/warehouses/'
       path: '/warehouses'
@@ -214,6 +233,7 @@ interface AdminRouteRouteChildren {
   AdminIndexRoute: typeof AdminIndexRoute
   AdminWarehousesWarehouseIdRoute: typeof AdminWarehousesWarehouseIdRoute
   AdminWarehousesNewRoute: typeof AdminWarehousesNewRoute
+  AdminCategoriesIndexRoute: typeof AdminCategoriesIndexRoute
   AdminWarehousesIndexRoute: typeof AdminWarehousesIndexRoute
 }
 
@@ -221,6 +241,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminIndexRoute: AdminIndexRoute,
   AdminWarehousesWarehouseIdRoute: AdminWarehousesWarehouseIdRoute,
   AdminWarehousesNewRoute: AdminWarehousesNewRoute,
+  AdminCategoriesIndexRoute: AdminCategoriesIndexRoute,
   AdminWarehousesIndexRoute: AdminWarehousesIndexRoute,
 }
 

@@ -101,3 +101,5 @@ export const deactivateCategorySchema = z
     reason: z.string().trim().optional(),
   })
   .default({}) satisfies z.ZodType<DeactivateCategoryInput>
+
+export const reactivateCategorySchema = z.strictObject({}).default({})

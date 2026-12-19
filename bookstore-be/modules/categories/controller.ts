@@ -10,6 +10,7 @@ import {
   categoryParamsSchema,
   createCategorySchema,
   deactivateCategorySchema,
+  reactivateCategorySchema,
   listCategoriesQuerySchema,
   updateCategorySchema,
 } from './validation.js'
@@ -114,6 +115,13 @@ export function categoriesController(service: CategoriesService) {
 
     const result = await service.deactivate(category_id, input, ifMatch)
 
+    sendCategoryResponse(res, result)
+  })
+
+  router.post('/:category_id/reactivate', async (req, res) => {
+    const { category_id } = categoryParamsSchema.parse(req.params)
+    reactivateCategorySchema.parse(req.body)
+    const result = await service.reactivate(category_id, req.get('If-Match'))
     sendCategoryResponse(res, result)
   })
 

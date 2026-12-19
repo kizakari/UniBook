@@ -52,6 +52,11 @@ export interface CategoriesModel {
     transaction: Transaction,
   ): Promise<CategoryModel>
 
+  reactivate(
+    category: CategoryModel,
+    transaction: Transaction,
+  ): Promise<CategoryModel>
+
   deactivate(
     category: CategoryModel,
     transaction: Transaction,
@@ -186,6 +191,18 @@ export function createCategoriesModel(db: Database): CategoriesModel {
         fields: ['name', 'slug', 'parentId', 'description'],
       })
 
+      return category.reload({ transaction })
+    },
+
+    // ----------------------------------------
+    // Reactivate only the selected category.
+    // ----------------------------------------
+
+    async reactivate(category, transaction) {
+      await category.update(
+        { status: 'ACTIVE' },
+        { transaction, fields: ['status'] },
+      )
       return category.reload({ transaction })
     },
 
