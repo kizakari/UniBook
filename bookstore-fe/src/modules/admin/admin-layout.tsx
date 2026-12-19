@@ -40,6 +40,14 @@ export const adminTheme: ThemeConfig = {
   },
 }
 
+const CRUMB_LINKS = new Map<string, string>(
+  NAV_GROUPS.flatMap((g) =>
+    g.items
+      .filter((item): item is typeof item & { to: string } => Boolean(item.to))
+      .map((item) => [item.label, item.to] as const),
+  ),
+)
+
 export function AdminLayout({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false)
   const crumbs =
@@ -147,23 +155,42 @@ export function AdminLayout({ children }: { children: ReactNode }) {
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="admin-header flex h-16 shrink-0 items-center justify-between gap-4 border-b border-[#E2E8F0] bg-white px-6">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="shrink-0 rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-[#1E293B]">
+              <Link
+                to="/admin/warehouses"
+                className="shrink-0 rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-[#1E293B] transition-colors hover:bg-slate-200"
+              >
                 UniBook
-              </span>
+              </Link>
               <nav
                 aria-label="Breadcrumb"
                 className="flex min-w-0 items-center gap-2 text-sm text-[#475569]"
               >
-                {crumbs.map((crumb, i) => (
-                  <span key={crumb} className="flex min-w-0 items-center gap-2">
-                    <span className="text-slate-300">/</span>
+                {crumbs.map((crumb, i) => {
+                  const isLast = i === crumbs.length - 1
+                  const href = !isLast ? CRUMB_LINKS.get(crumb) : undefined
+                  return (
                     <span
-                      className={`truncate ${i === crumbs.length - 1 ? 'font-semibold text-[#0F172A]' : ''}`}
+                      key={crumb}
+                      className="flex min-w-0 items-center gap-2"
                     >
-                      {crumb}
+                      <span className="text-slate-300">/</span>
+                      {href ? (
+                        <Link
+                          to={href}
+                          className="truncate text-[#475569] transition-colors hover:text-[#0F172A] hover:underline"
+                        >
+                          {crumb}
+                        </Link>
+                      ) : (
+                        <span
+                          className={`truncate ${isLast ? 'font-semibold text-[#0F172A]' : ''}`}
+                        >
+                          {crumb}
+                        </span>
+                      )}
                     </span>
-                  </span>
-                ))}
+                  )
+                })}
               </nav>
             </div>
             <UserMenu />

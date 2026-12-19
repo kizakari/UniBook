@@ -3,27 +3,41 @@ import {
   Outlet,
   HeadContent,
   Scripts,
-  Link,
   useRouterState,
 } from '@tanstack/react-router'
 import type { QueryClient } from '@tanstack/react-query'
 import { StyleProvider } from '@ant-design/cssinjs'
 import { App, ConfigProvider } from 'antd'
 import viVN from 'antd/locale/vi_VN'
+import { StorefrontShell } from '../modules/storefront/storefront-shell'
 import '../generated/antd.css'
 import '../styles.css'
+
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   {
     head: () => ({
       meta: [
         { charSet: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-        { title: 'Bookstore — Bộ khởi tạo' },
+        { title: 'UniBook — Nền tảng Giáo trình & Ấn phẩm Đại học' },
+      ],
+      links: [
+        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+        {
+          rel: 'preconnect',
+          href: 'https://fonts.gstatic.com',
+          crossOrigin: 'anonymous',
+        },
+        {
+          rel: 'stylesheet',
+          href: 'https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap',
+        },
       ],
     }),
     component: Root,
   },
 )
+
 const CSS_LAYER_ORDER =
   '@layer antd-reset, theme, base, antd, components, utilities;'
 
@@ -46,20 +60,9 @@ function Root() {
               {bare ? (
                 <Outlet />
               ) : (
-                <div className="site">
-                  <header>
-                    <Link to="/" className="brand">
-                      Bookstore
-                    </Link>
-                    <nav>
-                      <Link to="/products">Ấn phẩm</Link>
-                      <Link to="/admin/warehouses">Quản trị</Link>
-                      <Link to="/login">Đăng nhập</Link>
-                    </nav>
-                  </header>
+                <StorefrontShell>
                   <Outlet />
-                  <footer>Bộ khởi tạo · Dữ liệu minh họa</footer>
-                </div>
+                </StorefrontShell>
               )}
             </App>
           </ConfigProvider>

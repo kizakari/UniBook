@@ -33,6 +33,17 @@ export const permissions = {
   viewWarehouses: (u: CurrentUser) =>
     hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
   manageWarehouses: (u: CurrentUser) => hasAnyRole(u, ['INVENTORY_MANAGER']),
+  viewSuppliers: (u: CurrentUser) =>
+    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  manageSuppliers: (u: CurrentUser) => hasAnyRole(u, ['INVENTORY_MANAGER']),
+  viewStockReceipts: (u: CurrentUser) =>
+    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  manageStockReceipts: (u: CurrentUser) =>
+    hasAnyRole(u, ['INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  viewStockIssues: (u: CurrentUser) =>
+    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  manageStockIssues: (u: CurrentUser) =>
+    hasAnyRole(u, ['INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
 }
 
 export function roleSummary(u: CurrentUser) {

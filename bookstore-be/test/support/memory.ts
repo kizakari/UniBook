@@ -14,6 +14,15 @@ import type { AdjustmentStore } from '../../modules/stock-adjustment/store.js'
 import type { StocktakeStore } from '../../modules/stocktake/store.js'
 import type { MovementStore } from '../../modules/stock-movement/store.js'
 import type { MovementListQuery } from '../../modules/stock-movement/types.js'
+import {
+  assertSupplierStatusChange,
+  supplierErrors,
+} from '../../modules/supplier/rules.js'
+import type { SupplierStore } from '../../modules/supplier/store.js'
+import type {
+  Supplier,
+  SupplierDeactivationBlocker,
+} from '../../modules/supplier/types.js'
 import type {
   InventoryListQuery,
   InventoryView,
@@ -291,4 +300,110 @@ export function fakeMovementStore() {
     },
   }
   return { store, queries }
+}
+
+/** Nhà cung cấp trong bộ nhớ. `blockers` giả lập phiếu nhập đang mở theo id nhà cung cấp. */
+export function memorySupplierStore() {
+  const rows = new Map<string, Supplier>()
+  const blockers = new Map<string, SupplierDeactivationBlocker[]>()
+  const audits: AuditEntry[] = []
+  let nextId = 1
+  let tick = Date.parse('2026-01-01T00:00:00Z') * 1000
+  const timestamp = () => {
+    tick += 1001
+    const ms = Math.floor(tick / 1000)
+    const micro = String(tick % 1000).padStart(3, '0')
+    return new Date(ms).toISOString().replace('Z', micro + 'Z')
+  }
+  const copy = (s: Supplier) => ({ ...s })
+
+  function lock(id: string, ifMatch: string) {
+    const current = rows.get(id)
+    if (!current) throw supplierErrors.notFound()
+    if (current.updated_at !== ifMatch) throw supplierErrors.stale()
+    return current
+  }
+
+  const store: SupplierStore = {
+    async list({ keyword, status, page, limit }) {
+      const q = keyword?.toLowerCase()
+      const all = [...rows.values()]
+        .filter(
+          (s) =>
+            !q ||
+            s.code.toLowerCase().includes(q) ||
+            s.name.toLowerCase().includes(q) ||
+            (s.phone ?? '').toLowerCase().includes(q) ||
+            (s.email ?? '').toLowerCase().includes(q) ||
+            (s.contact_name ?? '').toLowerCase().includes(q),
+        )
+        .filter((s) => !status || s.status === status)
+        .sort((a, b) => Number(b.id) - Number(a.id))
+      const start = (page - 1) * limit
+      return {
+        rows: all.slice(start, start + limit).map(copy),
+        total: all.length,
+      }
+    },
+    async get(id) {
+      const s = rows.get(id)
+      return s ? copy(s) : null
+    },
+    async create(input, actorId) {
+      if ([...rows.values()].some((s) => s.code === input.code))
+        throw supplierErrors.duplicateCode()
+      const at = timestamp()
+      const s: Supplier = {
+        id: String(nextId++),
+        ...input,
+        status: 'ACTIVE',
+        created_at: at,
+        updated_at: at,
+      }
+      rows.set(s.id, s)
+      audits.push({
+        actorId,
+        id: s.id,
+        action: 'CREATE',
+        oldValues: null,
+        newValues: input,
+      })
+      return copy(s)
+    },
+    async update(id, patch, ifMatch, actorId) {
+      const current = lock(id, ifMatch)
+      const fields = Object.keys(patch).filter(
+        (k) => patch[k as keyof typeof patch] !== undefined,
+      ) as (keyof typeof patch)[]
+      audits.push({
+        actorId,
+        id,
+        action: 'UPDATE',
+        oldValues: Object.fromEntries(fields.map((f) => [f, current[f]])),
+        newValues: Object.fromEntries(fields.map((f) => [f, patch[f]])),
+      })
+      for (const f of fields) Object.assign(current, { [f]: patch[f] })
+      current.updated_at = timestamp()
+      return copy(current)
+    },
+    async changeStatus(id, { status, reason }, ifMatch, actorId) {
+      const current = lock(id, ifMatch)
+      assertSupplierStatusChange(
+        current,
+        status,
+        status === 'INACTIVE' ? (blockers.get(id) ?? []) : [],
+      )
+      audits.push({
+        actorId,
+        id,
+        action: 'STATUS_CHANGE',
+        oldValues: { status: current.status },
+        newValues: { status, reason },
+      })
+      current.status = status
+      current.updated_at = timestamp()
+      return copy(current)
+    },
+  }
+  return { store, rows, blockers, audits }
 }

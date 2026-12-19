@@ -16,6 +16,12 @@ import type { MovementStore } from '../modules/stock-movement/store.js'
 import { movementController } from '../modules/stock-movement/controller.js'
 import type { StocktakeStore } from '../modules/stocktake/store.js'
 import { stocktakeController } from '../modules/stocktake/controller.js'
+import type { SupplierStore } from '../modules/supplier/store.js'
+import { supplierController } from '../modules/supplier/controller.js'
+import type { StockReceiptStore } from '../modules/stock-receipt/store.js'
+import { stockReceiptController } from '../modules/stock-receipt/controller.js'
+import type { StockIssueStore } from '../modules/stock-issue/store.js'
+import { stockIssueController } from '../modules/stock-issue/controller.js'
 import {
   loadSession,
   rejectCrossSiteWrites,
@@ -29,6 +35,9 @@ export interface Dependencies {
   adjustments: AdjustmentStore
   movements: MovementStore
   stocktakes: StocktakeStore
+  suppliers?: SupplierStore
+  stockReceipts?: StockReceiptStore
+  stockIssues?: StockIssueStore
   ready: () => Promise<void>
   /** Origin của FE được phép gửi thao tác ghi. */
   appOrigins: string[]
@@ -72,6 +81,11 @@ export function createApp(deps: Dependencies) {
   v1.use('/stock-adjustments', adjustmentController(deps.adjustments))
   v1.use('/stock-movements', movementController(deps.movements))
   v1.use('/stocktakes', stocktakeController(deps.stocktakes))
+  if (deps.suppliers) v1.use('/suppliers', supplierController(deps.suppliers))
+  if (deps.stockReceipts)
+    v1.use('/stock-receipts', stockReceiptController(deps.stockReceipts))
+  if (deps.stockIssues)
+    v1.use('/stock-issues', stockIssueController(deps.stockIssues))
   app.use('/api/v1', v1)
 
   app.use((_req, _res) => {

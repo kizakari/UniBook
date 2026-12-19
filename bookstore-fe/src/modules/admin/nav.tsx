@@ -23,6 +23,9 @@ export interface NavItem {
     | '/admin/stocktakes'
     | '/admin/stock-adjustments'
     | '/admin/stock-movements'
+    | '/admin/suppliers'
+    | '/admin/stock-receipts'
+    | '/admin/stock-issues'
 }
 
 export interface NavGroup {
@@ -64,12 +67,26 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Quản lý nhập kho',
     items: [
-      { label: 'Nhà cung cấp', icon: <CarOutlined /> },
-      { label: 'Yêu cầu nhập kho', icon: <ImportOutlined /> },
+      {
+        label: 'Nhà cung cấp',
+        icon: <CarOutlined />,
+        to: '/admin/suppliers',
+      },
+      {
+        label: 'Yêu cầu nhập kho',
+        icon: <ImportOutlined />,
+        to: '/admin/stock-receipts',
+      },
     ],
   },
   {
     title: 'Quản lý xuất kho',
-    items: [{ label: 'Yêu cầu xuất kho', icon: <ExportOutlined /> }],
+    items: [
+      {
+        label: 'Yêu cầu xuất kho',
+        icon: <ExportOutlined />,
+        to: '/admin/stock-issues',
+      },
+    ],
   },
 ]

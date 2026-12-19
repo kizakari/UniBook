@@ -19,14 +19,25 @@ import { Route as AdminInventoryIndexRouteImport } from './routes/admin/inventor
 import { Route as AdminStockAdjustmentsIndexRouteImport } from './routes/admin/stock-adjustments/index'
 import { Route as AdminStockAdjustmentsAdjustmentIdRouteImport } from './routes/admin/stock-adjustments/$adjustmentId'
 import { Route as AdminStockAdjustmentsNewRouteImport } from './routes/admin/stock-adjustments/new'
+import { Route as AdminStockIssuesIndexRouteImport } from './routes/admin/stock-issues/index'
+import { Route as AdminStockIssuesIssueIdRouteImport } from './routes/admin/stock-issues/$issueId'
+import { Route as AdminStockIssuesNewRouteImport } from './routes/admin/stock-issues/new'
 import { Route as AdminStockMovementsIndexRouteImport } from './routes/admin/stock-movements/index'
+import { Route as AdminStockReceiptsIndexRouteImport } from './routes/admin/stock-receipts/index'
+import { Route as AdminStockReceiptsReceiptIdRouteImport } from './routes/admin/stock-receipts/$receiptId'
+import { Route as AdminStockReceiptsNewRouteImport } from './routes/admin/stock-receipts/new'
 import { Route as AdminStocktakesIndexRouteImport } from './routes/admin/stocktakes/index'
 import { Route as AdminStocktakesStocktakeIdRouteImport } from './routes/admin/stocktakes/$stocktakeId'
 import { Route as AdminStocktakesNewRouteImport } from './routes/admin/stocktakes/new'
+import { Route as AdminSuppliersIndexRouteImport } from './routes/admin/suppliers/index'
+import { Route as AdminSuppliersSupplierIdRouteImport } from './routes/admin/suppliers/$supplierId'
+import { Route as AdminSuppliersNewRouteImport } from './routes/admin/suppliers/new'
 import { Route as AdminWarehousesIndexRouteImport } from './routes/admin/warehouses/index'
 import { Route as AdminWarehousesWarehouseIdRouteImport } from './routes/admin/warehouses/$warehouseId'
 import { Route as AdminWarehousesNewRouteImport } from './routes/admin/warehouses/new'
 import { Route as AdminInventoryWarehouseIdVariantIdRouteImport } from './routes/admin/inventory/$warehouseId/$variantId'
+import { Route as AdminStockIssuesIssueIdBatchesBatchIdRouteImport } from './routes/admin/stock-issues/$issueId_.batches.$batchId'
+import { Route as AdminStockReceiptsReceiptIdBatchesBatchIdRouteImport } from './routes/admin/stock-receipts/$receiptId_.batches.$batchId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -81,12 +92,43 @@ const AdminStockAdjustmentsNewRoute =
     path: '/stock-adjustments/new',
     getParentRoute: () => AdminRouteRoute,
   } as any)
+const AdminStockIssuesIndexRoute = AdminStockIssuesIndexRouteImport.update({
+  id: '/stock-issues/',
+  path: '/stock-issues/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminStockIssuesIssueIdRoute = AdminStockIssuesIssueIdRouteImport.update({
+  id: '/stock-issues/$issueId',
+  path: '/stock-issues/$issueId',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminStockIssuesNewRoute = AdminStockIssuesNewRouteImport.update({
+  id: '/stock-issues/new',
+  path: '/stock-issues/new',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminStockMovementsIndexRoute =
   AdminStockMovementsIndexRouteImport.update({
     id: '/stock-movements/',
     path: '/stock-movements/',
     getParentRoute: () => AdminRouteRoute,
   } as any)
+const AdminStockReceiptsIndexRoute = AdminStockReceiptsIndexRouteImport.update({
+  id: '/stock-receipts/',
+  path: '/stock-receipts/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminStockReceiptsReceiptIdRoute =
+  AdminStockReceiptsReceiptIdRouteImport.update({
+    id: '/stock-receipts/$receiptId',
+    path: '/stock-receipts/$receiptId',
+    getParentRoute: () => AdminRouteRoute,
+  } as any)
+const AdminStockReceiptsNewRoute = AdminStockReceiptsNewRouteImport.update({
+  id: '/stock-receipts/new',
+  path: '/stock-receipts/new',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminStocktakesIndexRoute = AdminStocktakesIndexRouteImport.update({
   id: '/stocktakes/',
   path: '/stocktakes/',
@@ -101,6 +143,22 @@ const AdminStocktakesStocktakeIdRoute =
 const AdminStocktakesNewRoute = AdminStocktakesNewRouteImport.update({
   id: '/stocktakes/new',
   path: '/stocktakes/new',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminSuppliersIndexRoute = AdminSuppliersIndexRouteImport.update({
+  id: '/suppliers/',
+  path: '/suppliers/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminSuppliersSupplierIdRoute =
+  AdminSuppliersSupplierIdRouteImport.update({
+    id: '/suppliers/$supplierId',
+    path: '/suppliers/$supplierId',
+    getParentRoute: () => AdminRouteRoute,
+  } as any)
+const AdminSuppliersNewRoute = AdminSuppliersNewRouteImport.update({
+  id: '/suppliers/new',
+  path: '/suppliers/new',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminWarehousesIndexRoute = AdminWarehousesIndexRouteImport.update({
@@ -125,6 +183,18 @@ const AdminInventoryWarehouseIdVariantIdRoute =
     path: '/inventory/$warehouseId/$variantId',
     getParentRoute: () => AdminRouteRoute,
   } as any)
+const AdminStockIssuesIssueIdBatchesBatchIdRoute =
+  AdminStockIssuesIssueIdBatchesBatchIdRouteImport.update({
+    id: '/stock-issues/$issueId_/batches/$batchId',
+    path: '/stock-issues/$issueId/batches/$batchId',
+    getParentRoute: () => AdminRouteRoute,
+  } as any)
+const AdminStockReceiptsReceiptIdBatchesBatchIdRoute =
+  AdminStockReceiptsReceiptIdBatchesBatchIdRouteImport.update({
+    id: '/stock-receipts/$receiptId_/batches/$batchId',
+    path: '/stock-receipts/$receiptId/batches/$batchId',
+    getParentRoute: () => AdminRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -135,16 +205,27 @@ export interface FileRoutesByFullPath {
   '/products/': typeof ProductsIndexRoute
   '/admin/stock-adjustments/$adjustmentId': typeof AdminStockAdjustmentsAdjustmentIdRoute
   '/admin/stock-adjustments/new': typeof AdminStockAdjustmentsNewRoute
+  '/admin/stock-issues/$issueId': typeof AdminStockIssuesIssueIdRoute
+  '/admin/stock-issues/new': typeof AdminStockIssuesNewRoute
+  '/admin/stock-receipts/$receiptId': typeof AdminStockReceiptsReceiptIdRoute
+  '/admin/stock-receipts/new': typeof AdminStockReceiptsNewRoute
   '/admin/stocktakes/$stocktakeId': typeof AdminStocktakesStocktakeIdRoute
   '/admin/stocktakes/new': typeof AdminStocktakesNewRoute
+  '/admin/suppliers/$supplierId': typeof AdminSuppliersSupplierIdRoute
+  '/admin/suppliers/new': typeof AdminSuppliersNewRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
   '/admin/stock-adjustments/': typeof AdminStockAdjustmentsIndexRoute
+  '/admin/stock-issues/': typeof AdminStockIssuesIndexRoute
   '/admin/stock-movements/': typeof AdminStockMovementsIndexRoute
+  '/admin/stock-receipts/': typeof AdminStockReceiptsIndexRoute
   '/admin/stocktakes/': typeof AdminStocktakesIndexRoute
+  '/admin/suppliers/': typeof AdminSuppliersIndexRoute
   '/admin/warehouses/': typeof AdminWarehousesIndexRoute
   '/admin/inventory/$warehouseId/$variantId': typeof AdminInventoryWarehouseIdVariantIdRoute
+  '/admin/stock-issues/$issueId/batches/$batchId': typeof AdminStockIssuesIssueIdBatchesBatchIdRoute
+  '/admin/stock-receipts/$receiptId/batches/$batchId': typeof AdminStockReceiptsReceiptIdBatchesBatchIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -154,16 +235,27 @@ export interface FileRoutesByTo {
   '/products': typeof ProductsIndexRoute
   '/admin/stock-adjustments/$adjustmentId': typeof AdminStockAdjustmentsAdjustmentIdRoute
   '/admin/stock-adjustments/new': typeof AdminStockAdjustmentsNewRoute
+  '/admin/stock-issues/$issueId': typeof AdminStockIssuesIssueIdRoute
+  '/admin/stock-issues/new': typeof AdminStockIssuesNewRoute
+  '/admin/stock-receipts/$receiptId': typeof AdminStockReceiptsReceiptIdRoute
+  '/admin/stock-receipts/new': typeof AdminStockReceiptsNewRoute
   '/admin/stocktakes/$stocktakeId': typeof AdminStocktakesStocktakeIdRoute
   '/admin/stocktakes/new': typeof AdminStocktakesNewRoute
+  '/admin/suppliers/$supplierId': typeof AdminSuppliersSupplierIdRoute
+  '/admin/suppliers/new': typeof AdminSuppliersNewRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
   '/admin/inventory': typeof AdminInventoryIndexRoute
   '/admin/stock-adjustments': typeof AdminStockAdjustmentsIndexRoute
+  '/admin/stock-issues': typeof AdminStockIssuesIndexRoute
   '/admin/stock-movements': typeof AdminStockMovementsIndexRoute
+  '/admin/stock-receipts': typeof AdminStockReceiptsIndexRoute
   '/admin/stocktakes': typeof AdminStocktakesIndexRoute
+  '/admin/suppliers': typeof AdminSuppliersIndexRoute
   '/admin/warehouses': typeof AdminWarehousesIndexRoute
   '/admin/inventory/$warehouseId/$variantId': typeof AdminInventoryWarehouseIdVariantIdRoute
+  '/admin/stock-issues/$issueId/batches/$batchId': typeof AdminStockIssuesIssueIdBatchesBatchIdRoute
+  '/admin/stock-receipts/$receiptId/batches/$batchId': typeof AdminStockReceiptsReceiptIdBatchesBatchIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -175,16 +267,27 @@ export interface FileRoutesById {
   '/products/': typeof ProductsIndexRoute
   '/admin/stock-adjustments/$adjustmentId': typeof AdminStockAdjustmentsAdjustmentIdRoute
   '/admin/stock-adjustments/new': typeof AdminStockAdjustmentsNewRoute
+  '/admin/stock-issues/$issueId': typeof AdminStockIssuesIssueIdRoute
+  '/admin/stock-issues/new': typeof AdminStockIssuesNewRoute
+  '/admin/stock-receipts/$receiptId': typeof AdminStockReceiptsReceiptIdRoute
+  '/admin/stock-receipts/new': typeof AdminStockReceiptsNewRoute
   '/admin/stocktakes/$stocktakeId': typeof AdminStocktakesStocktakeIdRoute
   '/admin/stocktakes/new': typeof AdminStocktakesNewRoute
+  '/admin/suppliers/$supplierId': typeof AdminSuppliersSupplierIdRoute
+  '/admin/suppliers/new': typeof AdminSuppliersNewRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
   '/admin/stock-adjustments/': typeof AdminStockAdjustmentsIndexRoute
+  '/admin/stock-issues/': typeof AdminStockIssuesIndexRoute
   '/admin/stock-movements/': typeof AdminStockMovementsIndexRoute
+  '/admin/stock-receipts/': typeof AdminStockReceiptsIndexRoute
   '/admin/stocktakes/': typeof AdminStocktakesIndexRoute
+  '/admin/suppliers/': typeof AdminSuppliersIndexRoute
   '/admin/warehouses/': typeof AdminWarehousesIndexRoute
   '/admin/inventory/$warehouseId/$variantId': typeof AdminInventoryWarehouseIdVariantIdRoute
+  '/admin/stock-issues/$issueId_/batches/$batchId': typeof AdminStockIssuesIssueIdBatchesBatchIdRoute
+  '/admin/stock-receipts/$receiptId_/batches/$batchId': typeof AdminStockReceiptsReceiptIdBatchesBatchIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -197,16 +300,27 @@ export interface FileRouteTypes {
     | '/products/'
     | '/admin/stock-adjustments/$adjustmentId'
     | '/admin/stock-adjustments/new'
+    | '/admin/stock-issues/$issueId'
+    | '/admin/stock-issues/new'
+    | '/admin/stock-receipts/$receiptId'
+    | '/admin/stock-receipts/new'
     | '/admin/stocktakes/$stocktakeId'
     | '/admin/stocktakes/new'
+    | '/admin/suppliers/$supplierId'
+    | '/admin/suppliers/new'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
     | '/admin/inventory/'
     | '/admin/stock-adjustments/'
+    | '/admin/stock-issues/'
     | '/admin/stock-movements/'
+    | '/admin/stock-receipts/'
     | '/admin/stocktakes/'
+    | '/admin/suppliers/'
     | '/admin/warehouses/'
     | '/admin/inventory/$warehouseId/$variantId'
+    | '/admin/stock-issues/$issueId/batches/$batchId'
+    | '/admin/stock-receipts/$receiptId/batches/$batchId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -216,16 +330,27 @@ export interface FileRouteTypes {
     | '/products'
     | '/admin/stock-adjustments/$adjustmentId'
     | '/admin/stock-adjustments/new'
+    | '/admin/stock-issues/$issueId'
+    | '/admin/stock-issues/new'
+    | '/admin/stock-receipts/$receiptId'
+    | '/admin/stock-receipts/new'
     | '/admin/stocktakes/$stocktakeId'
     | '/admin/stocktakes/new'
+    | '/admin/suppliers/$supplierId'
+    | '/admin/suppliers/new'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
     | '/admin/inventory'
     | '/admin/stock-adjustments'
+    | '/admin/stock-issues'
     | '/admin/stock-movements'
+    | '/admin/stock-receipts'
     | '/admin/stocktakes'
+    | '/admin/suppliers'
     | '/admin/warehouses'
     | '/admin/inventory/$warehouseId/$variantId'
+    | '/admin/stock-issues/$issueId/batches/$batchId'
+    | '/admin/stock-receipts/$receiptId/batches/$batchId'
   id:
     | '__root__'
     | '/'
@@ -236,16 +361,27 @@ export interface FileRouteTypes {
     | '/products/'
     | '/admin/stock-adjustments/$adjustmentId'
     | '/admin/stock-adjustments/new'
+    | '/admin/stock-issues/$issueId'
+    | '/admin/stock-issues/new'
+    | '/admin/stock-receipts/$receiptId'
+    | '/admin/stock-receipts/new'
     | '/admin/stocktakes/$stocktakeId'
     | '/admin/stocktakes/new'
+    | '/admin/suppliers/$supplierId'
+    | '/admin/suppliers/new'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
     | '/admin/inventory/'
     | '/admin/stock-adjustments/'
+    | '/admin/stock-issues/'
     | '/admin/stock-movements/'
+    | '/admin/stock-receipts/'
     | '/admin/stocktakes/'
+    | '/admin/suppliers/'
     | '/admin/warehouses/'
     | '/admin/inventory/$warehouseId/$variantId'
+    | '/admin/stock-issues/$issueId_/batches/$batchId'
+    | '/admin/stock-receipts/$receiptId_/batches/$batchId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -328,11 +464,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminStockAdjustmentsNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/stock-issues/': {
+      id: '/admin/stock-issues/'
+      path: '/stock-issues'
+      fullPath: '/admin/stock-issues/'
+      preLoaderRoute: typeof AdminStockIssuesIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/stock-issues/$issueId': {
+      id: '/admin/stock-issues/$issueId'
+      path: '/stock-issues/$issueId'
+      fullPath: '/admin/stock-issues/$issueId'
+      preLoaderRoute: typeof AdminStockIssuesIssueIdRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/stock-issues/new': {
+      id: '/admin/stock-issues/new'
+      path: '/stock-issues/new'
+      fullPath: '/admin/stock-issues/new'
+      preLoaderRoute: typeof AdminStockIssuesNewRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/stock-movements/': {
       id: '/admin/stock-movements/'
       path: '/stock-movements'
       fullPath: '/admin/stock-movements/'
       preLoaderRoute: typeof AdminStockMovementsIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/stock-receipts/': {
+      id: '/admin/stock-receipts/'
+      path: '/stock-receipts'
+      fullPath: '/admin/stock-receipts/'
+      preLoaderRoute: typeof AdminStockReceiptsIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/stock-receipts/$receiptId': {
+      id: '/admin/stock-receipts/$receiptId'
+      path: '/stock-receipts/$receiptId'
+      fullPath: '/admin/stock-receipts/$receiptId'
+      preLoaderRoute: typeof AdminStockReceiptsReceiptIdRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/stock-receipts/new': {
+      id: '/admin/stock-receipts/new'
+      path: '/stock-receipts/new'
+      fullPath: '/admin/stock-receipts/new'
+      preLoaderRoute: typeof AdminStockReceiptsNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/stocktakes/': {
@@ -354,6 +532,27 @@ declare module '@tanstack/react-router' {
       path: '/stocktakes/new'
       fullPath: '/admin/stocktakes/new'
       preLoaderRoute: typeof AdminStocktakesNewRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/suppliers/': {
+      id: '/admin/suppliers/'
+      path: '/suppliers'
+      fullPath: '/admin/suppliers/'
+      preLoaderRoute: typeof AdminSuppliersIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/suppliers/$supplierId': {
+      id: '/admin/suppliers/$supplierId'
+      path: '/suppliers/$supplierId'
+      fullPath: '/admin/suppliers/$supplierId'
+      preLoaderRoute: typeof AdminSuppliersSupplierIdRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/suppliers/new': {
+      id: '/admin/suppliers/new'
+      path: '/suppliers/new'
+      fullPath: '/admin/suppliers/new'
+      preLoaderRoute: typeof AdminSuppliersNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/warehouses/': {
@@ -384,6 +583,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminInventoryWarehouseIdVariantIdRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/stock-issues/$issueId_/batches/$batchId': {
+      id: '/admin/stock-issues/$issueId_/batches/$batchId'
+      path: '/stock-issues/$issueId/batches/$batchId'
+      fullPath: '/admin/stock-issues/$issueId/batches/$batchId'
+      preLoaderRoute: typeof AdminStockIssuesIssueIdBatchesBatchIdRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/stock-receipts/$receiptId_/batches/$batchId': {
+      id: '/admin/stock-receipts/$receiptId_/batches/$batchId'
+      path: '/stock-receipts/$receiptId/batches/$batchId'
+      fullPath: '/admin/stock-receipts/$receiptId/batches/$batchId'
+      preLoaderRoute: typeof AdminStockReceiptsReceiptIdBatchesBatchIdRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
   }
 }
 
@@ -391,16 +604,27 @@ interface AdminRouteRouteChildren {
   AdminIndexRoute: typeof AdminIndexRoute
   AdminStockAdjustmentsAdjustmentIdRoute: typeof AdminStockAdjustmentsAdjustmentIdRoute
   AdminStockAdjustmentsNewRoute: typeof AdminStockAdjustmentsNewRoute
+  AdminStockIssuesIssueIdRoute: typeof AdminStockIssuesIssueIdRoute
+  AdminStockIssuesNewRoute: typeof AdminStockIssuesNewRoute
+  AdminStockReceiptsReceiptIdRoute: typeof AdminStockReceiptsReceiptIdRoute
+  AdminStockReceiptsNewRoute: typeof AdminStockReceiptsNewRoute
   AdminStocktakesStocktakeIdRoute: typeof AdminStocktakesStocktakeIdRoute
   AdminStocktakesNewRoute: typeof AdminStocktakesNewRoute
+  AdminSuppliersSupplierIdRoute: typeof AdminSuppliersSupplierIdRoute
+  AdminSuppliersNewRoute: typeof AdminSuppliersNewRoute
   AdminWarehousesWarehouseIdRoute: typeof AdminWarehousesWarehouseIdRoute
   AdminWarehousesNewRoute: typeof AdminWarehousesNewRoute
   AdminInventoryIndexRoute: typeof AdminInventoryIndexRoute
   AdminStockAdjustmentsIndexRoute: typeof AdminStockAdjustmentsIndexRoute
+  AdminStockIssuesIndexRoute: typeof AdminStockIssuesIndexRoute
   AdminStockMovementsIndexRoute: typeof AdminStockMovementsIndexRoute
+  AdminStockReceiptsIndexRoute: typeof AdminStockReceiptsIndexRoute
   AdminStocktakesIndexRoute: typeof AdminStocktakesIndexRoute
+  AdminSuppliersIndexRoute: typeof AdminSuppliersIndexRoute
   AdminWarehousesIndexRoute: typeof AdminWarehousesIndexRoute
   AdminInventoryWarehouseIdVariantIdRoute: typeof AdminInventoryWarehouseIdVariantIdRoute
+  AdminStockIssuesIssueIdBatchesBatchIdRoute: typeof AdminStockIssuesIssueIdBatchesBatchIdRoute
+  AdminStockReceiptsReceiptIdBatchesBatchIdRoute: typeof AdminStockReceiptsReceiptIdBatchesBatchIdRoute
 }
 
 const AdminRouteRouteChildren: AdminRouteRouteChildren = {
@@ -408,17 +632,30 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminStockAdjustmentsAdjustmentIdRoute:
     AdminStockAdjustmentsAdjustmentIdRoute,
   AdminStockAdjustmentsNewRoute: AdminStockAdjustmentsNewRoute,
+  AdminStockIssuesIssueIdRoute: AdminStockIssuesIssueIdRoute,
+  AdminStockIssuesNewRoute: AdminStockIssuesNewRoute,
+  AdminStockReceiptsReceiptIdRoute: AdminStockReceiptsReceiptIdRoute,
+  AdminStockReceiptsNewRoute: AdminStockReceiptsNewRoute,
   AdminStocktakesStocktakeIdRoute: AdminStocktakesStocktakeIdRoute,
   AdminStocktakesNewRoute: AdminStocktakesNewRoute,
+  AdminSuppliersSupplierIdRoute: AdminSuppliersSupplierIdRoute,
+  AdminSuppliersNewRoute: AdminSuppliersNewRoute,
   AdminWarehousesWarehouseIdRoute: AdminWarehousesWarehouseIdRoute,
   AdminWarehousesNewRoute: AdminWarehousesNewRoute,
   AdminInventoryIndexRoute: AdminInventoryIndexRoute,
   AdminStockAdjustmentsIndexRoute: AdminStockAdjustmentsIndexRoute,
+  AdminStockIssuesIndexRoute: AdminStockIssuesIndexRoute,
   AdminStockMovementsIndexRoute: AdminStockMovementsIndexRoute,
+  AdminStockReceiptsIndexRoute: AdminStockReceiptsIndexRoute,
   AdminStocktakesIndexRoute: AdminStocktakesIndexRoute,
+  AdminSuppliersIndexRoute: AdminSuppliersIndexRoute,
   AdminWarehousesIndexRoute: AdminWarehousesIndexRoute,
   AdminInventoryWarehouseIdVariantIdRoute:
     AdminInventoryWarehouseIdVariantIdRoute,
+  AdminStockIssuesIssueIdBatchesBatchIdRoute:
+    AdminStockIssuesIssueIdBatchesBatchIdRoute,
+  AdminStockReceiptsReceiptIdBatchesBatchIdRoute:
+    AdminStockReceiptsReceiptIdBatchesBatchIdRoute,
 }
 
 const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(

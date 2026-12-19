@@ -10,6 +10,9 @@ import { createInventoryStore } from './modules/inventory/store.js'
 import { createAdjustmentStore } from './modules/stock-adjustment/store.js'
 import { createMovementStore } from './modules/stock-movement/store.js'
 import { createStocktakeStore } from './modules/stocktake/store.js'
+import { createSupplierStore } from './modules/supplier/store.js'
+import { createStockReceiptStore } from './modules/stock-receipt/store.js'
+import { createStockIssueStore } from './modules/stock-issue/store.js'
 
 const config = readEnv()
 const db = createDatabase(config.DATABASE_URL, config.DATABASE_SSL)
@@ -24,6 +27,9 @@ try {
     adjustments: createAdjustmentStore(db),
     movements: createMovementStore(db),
     stocktakes: createStocktakeStore(db),
+    suppliers: createSupplierStore(db),
+    stockReceipts: createStockReceiptStore(db),
+    stockIssues: createStockIssueStore(db),
     ready: () => db.sequelize.authenticate(),
     appOrigins: config.APP_ORIGINS,
     cookieSecure: config.COOKIE_SECURE,
