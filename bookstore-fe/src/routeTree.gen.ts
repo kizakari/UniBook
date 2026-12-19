@@ -15,7 +15,10 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as ProductsIndexRouteImport } from './routes/products.index'
 import { Route as ProductsSlugRouteImport } from './routes/products.$slug'
+import { Route as AdminAuthorsIndexRouteImport } from './routes/admin/authors/index'
+import { Route as AdminCategoriesIndexRouteImport } from './routes/admin/categories/index'
 import { Route as AdminInventoryIndexRouteImport } from './routes/admin/inventory/index'
+import { Route as AdminProductsIndexRouteImport } from './routes/admin/products/index'
 import { Route as AdminStockAdjustmentsIndexRouteImport } from './routes/admin/stock-adjustments/index'
 import { Route as AdminStockAdjustmentsAdjustmentIdRouteImport } from './routes/admin/stock-adjustments/$adjustmentId'
 import { Route as AdminStockAdjustmentsNewRouteImport } from './routes/admin/stock-adjustments/new'
@@ -69,9 +72,24 @@ const ProductsSlugRoute = ProductsSlugRouteImport.update({
   path: '/products/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminAuthorsIndexRoute = AdminAuthorsIndexRouteImport.update({
+  id: '/authors/',
+  path: '/authors/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminCategoriesIndexRoute = AdminCategoriesIndexRouteImport.update({
+  id: '/categories/',
+  path: '/categories/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminInventoryIndexRoute = AdminInventoryIndexRouteImport.update({
   id: '/inventory/',
   path: '/inventory/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminProductsIndexRoute = AdminProductsIndexRouteImport.update({
+  id: '/products/',
+  path: '/products/',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminStockAdjustmentsIndexRoute =
@@ -215,7 +233,10 @@ export interface FileRoutesByFullPath {
   '/admin/suppliers/new': typeof AdminSuppliersNewRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/authors/': typeof AdminAuthorsIndexRoute
+  '/admin/categories/': typeof AdminCategoriesIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
+  '/admin/products/': typeof AdminProductsIndexRoute
   '/admin/stock-adjustments/': typeof AdminStockAdjustmentsIndexRoute
   '/admin/stock-issues/': typeof AdminStockIssuesIndexRoute
   '/admin/stock-movements/': typeof AdminStockMovementsIndexRoute
@@ -245,7 +266,10 @@ export interface FileRoutesByTo {
   '/admin/suppliers/new': typeof AdminSuppliersNewRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/authors': typeof AdminAuthorsIndexRoute
+  '/admin/categories': typeof AdminCategoriesIndexRoute
   '/admin/inventory': typeof AdminInventoryIndexRoute
+  '/admin/products': typeof AdminProductsIndexRoute
   '/admin/stock-adjustments': typeof AdminStockAdjustmentsIndexRoute
   '/admin/stock-issues': typeof AdminStockIssuesIndexRoute
   '/admin/stock-movements': typeof AdminStockMovementsIndexRoute
@@ -277,7 +301,10 @@ export interface FileRoutesById {
   '/admin/suppliers/new': typeof AdminSuppliersNewRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/authors/': typeof AdminAuthorsIndexRoute
+  '/admin/categories/': typeof AdminCategoriesIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
+  '/admin/products/': typeof AdminProductsIndexRoute
   '/admin/stock-adjustments/': typeof AdminStockAdjustmentsIndexRoute
   '/admin/stock-issues/': typeof AdminStockIssuesIndexRoute
   '/admin/stock-movements/': typeof AdminStockMovementsIndexRoute
@@ -310,7 +337,10 @@ export interface FileRouteTypes {
     | '/admin/suppliers/new'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
+    | '/admin/authors/'
+    | '/admin/categories/'
     | '/admin/inventory/'
+    | '/admin/products/'
     | '/admin/stock-adjustments/'
     | '/admin/stock-issues/'
     | '/admin/stock-movements/'
@@ -340,7 +370,10 @@ export interface FileRouteTypes {
     | '/admin/suppliers/new'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
+    | '/admin/authors'
+    | '/admin/categories'
     | '/admin/inventory'
+    | '/admin/products'
     | '/admin/stock-adjustments'
     | '/admin/stock-issues'
     | '/admin/stock-movements'
@@ -371,7 +404,10 @@ export interface FileRouteTypes {
     | '/admin/suppliers/new'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
+    | '/admin/authors/'
+    | '/admin/categories/'
     | '/admin/inventory/'
+    | '/admin/products/'
     | '/admin/stock-adjustments/'
     | '/admin/stock-issues/'
     | '/admin/stock-movements/'
@@ -436,11 +472,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProductsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/authors/': {
+      id: '/admin/authors/'
+      path: '/authors'
+      fullPath: '/admin/authors/'
+      preLoaderRoute: typeof AdminAuthorsIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/categories/': {
+      id: '/admin/categories/'
+      path: '/categories'
+      fullPath: '/admin/categories/'
+      preLoaderRoute: typeof AdminCategoriesIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/inventory/': {
       id: '/admin/inventory/'
       path: '/inventory'
       fullPath: '/admin/inventory/'
       preLoaderRoute: typeof AdminInventoryIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/products/': {
+      id: '/admin/products/'
+      path: '/products'
+      fullPath: '/admin/products/'
+      preLoaderRoute: typeof AdminProductsIndexRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/stock-adjustments/': {
@@ -614,7 +671,10 @@ interface AdminRouteRouteChildren {
   AdminSuppliersNewRoute: typeof AdminSuppliersNewRoute
   AdminWarehousesWarehouseIdRoute: typeof AdminWarehousesWarehouseIdRoute
   AdminWarehousesNewRoute: typeof AdminWarehousesNewRoute
+  AdminAuthorsIndexRoute: typeof AdminAuthorsIndexRoute
+  AdminCategoriesIndexRoute: typeof AdminCategoriesIndexRoute
   AdminInventoryIndexRoute: typeof AdminInventoryIndexRoute
+  AdminProductsIndexRoute: typeof AdminProductsIndexRoute
   AdminStockAdjustmentsIndexRoute: typeof AdminStockAdjustmentsIndexRoute
   AdminStockIssuesIndexRoute: typeof AdminStockIssuesIndexRoute
   AdminStockMovementsIndexRoute: typeof AdminStockMovementsIndexRoute
@@ -642,7 +702,10 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminSuppliersNewRoute: AdminSuppliersNewRoute,
   AdminWarehousesWarehouseIdRoute: AdminWarehousesWarehouseIdRoute,
   AdminWarehousesNewRoute: AdminWarehousesNewRoute,
+  AdminAuthorsIndexRoute: AdminAuthorsIndexRoute,
+  AdminCategoriesIndexRoute: AdminCategoriesIndexRoute,
   AdminInventoryIndexRoute: AdminInventoryIndexRoute,
+  AdminProductsIndexRoute: AdminProductsIndexRoute,
   AdminStockAdjustmentsIndexRoute: AdminStockAdjustmentsIndexRoute,
   AdminStockIssuesIndexRoute: AdminStockIssuesIndexRoute,
   AdminStockMovementsIndexRoute: AdminStockMovementsIndexRoute,

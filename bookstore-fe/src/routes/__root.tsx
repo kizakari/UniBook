@@ -43,8 +43,9 @@ const CSS_LAYER_ORDER =
 
 function Root() {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  // Trang đăng nhập và khu quản trị tự có layout riêng, không dùng header/footer của trang bán hàng.
-  const bare = pathname === '/login' || pathname.startsWith('/admin')
+  // Trang chủ, trang đăng nhập và khu quản trị tự có layout riêng, không dùng header/footer chung.
+  const bare =
+    pathname === '/' || pathname === '/login' || pathname.startsWith('/admin')
   return (
     <html lang="vi">
       <head>
