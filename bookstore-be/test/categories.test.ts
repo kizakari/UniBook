@@ -11,7 +11,13 @@ import {
   generateCategoryETag,
   generateCategorySlug,
 } from '../modules/categories/service.js'
-
+import {
+  fakeAdjustmentStore,
+  fakeInventoryStore,
+  fakeMovementStore,
+  fakeStocktakeStore,
+  memoryWarehouseStore,
+} from './support/memory.js'
 import { mapCategoryToDto } from '../modules/categories/model.js'
 
 import type { CategoriesModel } from '../modules/categories/model.js'
@@ -175,6 +181,11 @@ function fixture() {
     appOrigins: ['http://localhost:3000'],
     cookieSecure: false,
     categories: service,
+    warehouses: memoryWarehouseStore().store,
+    inventory: fakeInventoryStore().store,
+    adjustments: fakeAdjustmentStore().store,
+    movements: fakeMovementStore().store,
+    stocktakes: fakeStocktakeStore().store,
     ready: async () => {},
   })
 

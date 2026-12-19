@@ -1,5 +1,6 @@
 import { Form, Input, Select, type FormInstance } from 'antd'
 import {
+  WAREHOUSE_CODE_PATTERN,
   WAREHOUSE_TYPE_LABELS,
   WAREHOUSE_TYPES,
   type Warehouse,
@@ -109,7 +110,13 @@ export function WarehouseForm({
           rules={[
             required('Vui lòng nhập mã kho.'),
             { max: 50, message: 'Mã kho tối đa 50 ký tự.' },
+            {
+              pattern: WAREHOUSE_CODE_PATTERN,
+              message:
+                'Mã kho chỉ gồm chữ, số và dấu . _ -, bắt đầu bằng chữ hoặc số.',
+            },
           ]}
+          normalize={(value: string) => value?.toUpperCase()}
           extra={
             mode === 'create'
               ? 'Mã kho không thể thay đổi sau khi tạo.'
@@ -141,7 +148,10 @@ export function WarehouseForm({
       <Form.Item
         label="Địa chỉ"
         name="address"
-        rules={[required('Vui lòng nhập địa chỉ kho.')]}
+        rules={[
+          required('Vui lòng nhập địa chỉ kho.'),
+          { max: 500, message: 'Địa chỉ tối đa 500 ký tự.' },
+        ]}
       >
         <Input.TextArea
           variant="filled"
@@ -174,7 +184,12 @@ export function WarehouseForm({
           <Input variant="filled" placeholder="Nhập địa chỉ email" />
         </Form.Item>
       </div>
-      <Form.Item label="Mô tả" name="description" className="mb-0">
+      <Form.Item
+        label="Mô tả"
+        name="description"
+        className="mb-0"
+        rules={[{ max: 2000, message: 'Mô tả tối đa 2000 ký tự.' }]}
+      >
         <Input.TextArea
           variant="filled"
           autoSize={{ minRows: 3, maxRows: 6 }}

@@ -28,6 +28,10 @@ export interface NavItem {
     | '/admin/categories'
     | '/admin/authors'
     | '/admin/products'
+    | '/admin/inventory'
+    | '/admin/stocktakes'
+    | '/admin/stock-adjustments'
+    | '/admin/stock-movements'
 }
 
 // ========================================
@@ -81,21 +85,17 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: <HomeOutlined />,
         to: '/admin/warehouses',
       },
-      {
-        label: 'Tồn kho',
-        icon: <InboxOutlined />,
-      },
-      {
-        label: 'Kiểm kê',
-        icon: <AuditOutlined />,
-      },
+      { label: 'Tồn kho', icon: <InboxOutlined />, to: '/admin/inventory' },
+      { label: 'Kiểm kê', icon: <AuditOutlined />, to: '/admin/stocktakes' },
       {
         label: 'Điều chỉnh tồn kho',
         icon: <SlidersOutlined />,
+        to: '/admin/stock-adjustments',
       },
       {
         label: 'Lịch sử biến động kho',
         icon: <HistoryOutlined />,
+        to: '/admin/stock-movements',
       },
     ],
   },

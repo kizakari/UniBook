@@ -9,7 +9,16 @@ import { booksController } from '../modules/catalog/controller.js'
 
 import type { AuthService } from '../modules/auth/service.js'
 import { authController } from '../modules/auth/controller.js'
-
+import type { WarehouseStore } from '../modules/warehouse/store.js'
+import { warehouseController } from '../modules/warehouse/controller.js'
+import type { InventoryStore } from '../modules/inventory/store.js'
+import { inventoryController } from '../modules/inventory/controller.js'
+import type { AdjustmentStore } from '../modules/stock-adjustment/store.js'
+import { adjustmentController } from '../modules/stock-adjustment/controller.js'
+import type { MovementStore } from '../modules/stock-movement/store.js'
+import { movementController } from '../modules/stock-movement/controller.js'
+import type { StocktakeStore } from '../modules/stocktake/store.js'
+import { stocktakeController } from '../modules/stocktake/controller.js'
 import {
   loadSession,
   rejectCrossSiteWrites,
@@ -33,6 +42,11 @@ export interface Dependencies {
   productDb?: Database
   authors?: AuthorsService
   categories?: CategoriesService
+  warehouses: WarehouseStore
+  inventory: InventoryStore
+  adjustments: AdjustmentStore
+  movements: MovementStore
+  stocktakes: StocktakeStore
   ready: () => Promise<void>
   appOrigins: string[]
   cookieSecure: boolean
@@ -161,6 +175,11 @@ export function createApp(deps: Dependencies) {
     v1.use(productsController(deps.productDb))
   }
 
+  v1.use(inventoryController(deps.inventory))
+  v1.use('/warehouses', warehouseController(deps.warehouses))
+  v1.use('/stock-adjustments', adjustmentController(deps.adjustments))
+  v1.use('/stock-movements', movementController(deps.movements))
+  v1.use('/stocktakes', stocktakeController(deps.stocktakes))
   app.use('/api/v1', v1)
 
   // ========================================

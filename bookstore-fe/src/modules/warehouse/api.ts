@@ -1,12 +1,6 @@
-// Lớp gọi API kho (API-026…030). Màn hình chỉ dùng `warehouseApi`, không gọi axios trực tiếp,
-// nên khi backend sẵn sàng chỉ cần đặt VITE_USE_MOCK_API=false.
-import {
-  cleanParams,
-  http,
-  USE_MOCK_API,
-  type Page,
-} from '../../lib/api/client'
-import { mockWarehouseApi } from './mock-api'
+// Lớp gọi API kho (API-026…030, backend: bookstore-be/modules/warehouse).
+// Màn hình chỉ dùng `warehouseApi` qua queries.ts, không gọi axios trực tiếp.
+import { cleanParams, http, type Page } from '../../lib/api/client'
 import type {
   Warehouse,
   WarehouseCreateInput,
@@ -19,7 +13,10 @@ export interface WarehouseApi {
   list(query: WarehouseListQuery): Promise<Page<Warehouse>>
   get(id: string): Promise<Warehouse>
   create(input: WarehouseCreateInput): Promise<Warehouse>
-  /** `ifMatch`: token từ `updated_at` của bản đang sửa, chống ghi đè đồng thời. */
+  /**
+   * `ifMatch`: `updated_at` của bản đang sửa (đủ micro giây, gửi nguyên chuỗi), chống ghi đè đồng thời.
+   * Server trả 412 PRECONDITION_FAILED nếu kho đã bị người khác sửa.
+   */
   update(
     id: string,
     input: WarehouseUpdateInput,
@@ -32,7 +29,7 @@ export interface WarehouseApi {
   ): Promise<Warehouse>
 }
 
-const httpWarehouseApi: WarehouseApi = {
+export const warehouseApi: WarehouseApi = {
   async list(query) {
     const res = await http.get<Page<Warehouse>>('/warehouses', {
       params: cleanParams(query),
@@ -66,7 +63,3 @@ const httpWarehouseApi: WarehouseApi = {
     return res.data.data
   },
 }
-
-export const warehouseApi: WarehouseApi = USE_MOCK_API
-  ? mockWarehouseApi
-  : httpWarehouseApi
