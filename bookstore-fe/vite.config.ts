@@ -16,7 +16,12 @@ export default defineConfig(({ mode, command }) => {
     },
     plugins: [
       tanstackStart(),
-      nitro({ preset: 'node-server' }),
+      nitro({
+        preset: 'node-server',
+        // API quản trị (/api/v1, theo API_Specification) được trình duyệt gọi cùng origin với FE;
+        // server FE chuyển tiếp sang BE (dev và production), cookie phiên vì thế là first-party.
+        routeRules: { '/api/v1/**': { proxy: target + '/api/v1/**' } },
+      }),
       tailwind(),
       react(),
     ],

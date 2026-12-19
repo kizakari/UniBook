@@ -3,6 +3,13 @@ import { readEnv } from './config/env.js'
 import { createDatabase } from './config/database.js'
 import { createApp } from './config/app.js'
 import { createBooksModel } from './modules/catalog/model.js'
+import { createAuthService } from './modules/auth/service.js'
+import { createUserStore } from './modules/auth/store.js'
+import { createWarehouseStore } from './modules/warehouse/store.js'
+import { createInventoryStore } from './modules/inventory/store.js'
+import { createAdjustmentStore } from './modules/stock-adjustment/store.js'
+import { createMovementStore } from './modules/stock-movement/store.js'
+import { createStocktakeStore } from './modules/stocktake/store.js'
 
 const config = readEnv()
 const db = createDatabase(config.DATABASE_URL, config.DATABASE_SSL)
@@ -11,7 +18,15 @@ try {
   await db.Product.count()
   const app = createApp({
     books: createBooksModel(db),
+    auth: createAuthService(createUserStore(db)),
+    warehouses: createWarehouseStore(db),
+    inventory: createInventoryStore(db),
+    adjustments: createAdjustmentStore(db),
+    movements: createMovementStore(db),
+    stocktakes: createStocktakeStore(db),
     ready: () => db.sequelize.authenticate(),
+    appOrigins: config.APP_ORIGINS,
+    cookieSecure: config.COOKIE_SECURE,
   })
   const server = createServer(app)
   await new Promise<void>((resolve, reject) => {
