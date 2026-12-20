@@ -1,16 +1,25 @@
 // Người dùng hiện tại lấy từ phiên đăng nhập (GET /api/v1/auth/me).
 // Route /admin đã nạp sẵn dữ liệu này trong beforeLoad, nên useSuspenseQuery không phải chờ.
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { meQuery, type SessionUser } from '../auth/api'
+import { meQuery, type ScopeType, type SessionUser } from '../auth/api'
 
 export type Role =
-  'SYSTEM_ADMIN' | 'INVENTORY_MANAGER' | 'WAREHOUSE_STAFF' | 'PRODUCT_MANAGER'
+  | 'SYSTEM_ADMIN'
+  | 'INVENTORY_MANAGER'
+  | 'WAREHOUSE_STAFF'
+  | 'PRODUCT_MANAGER'
+  | 'CASHIER'
+  | 'BRANCH_MANAGER'
+  | 'ORDER_STAFF'
 
 export const ROLE_LABELS: Record<Role, string> = {
   SYSTEM_ADMIN: 'Quản trị hệ thống',
   INVENTORY_MANAGER: 'Quản lý kho',
   WAREHOUSE_STAFF: 'Nhân viên kho',
   PRODUCT_MANAGER: 'Quản lý sản phẩm',
+  CASHIER: 'Thu ngân',
+  BRANCH_MANAGER: 'Quản lý chi nhánh',
+  ORDER_STAFF: 'Nhân viên đơn hàng',
 }
 
 export type CurrentUser = SessionUser
@@ -19,36 +28,114 @@ export function useCurrentUser(): CurrentUser {
   return useSuspenseQuery(meQuery).data
 }
 
-/**
- * Backend chưa chia vai trò: mọi tài khoản đã đăng nhập được dùng mọi chức năng.
- * Khi có bảng user_roles và /auth/me trả roles, đổi thành true để áp ma trận bên dưới.
- */
-export const ROLES_ENABLED = false
+/** Bật phân quyền theo vai trò & phạm vi đa cấp (Unified Scoped RBAC). */
+export const ROLES_ENABLED = true
 
-const hasAnyRole = (u: CurrentUser, roles: Role[]) =>
-  !ROLES_ENABLED || u.roles.some((r) => roles.includes(r as Role))
+function isGlobalAdmin(u: CurrentUser): boolean {
+  const list = u.assignments ?? []
+  if (list.length === 0) return !ROLES_ENABLED || u.roles.length === 0
+  return list.some(
+    (a) => a.role === 'SYSTEM_ADMIN' && a.scope_type === 'GLOBAL',
+  )
+}
 
-/** Ma trận phân quyền SRS §2.3.2. Server vẫn phải kiểm tra lại; đây chỉ để ẩn/hiện nút. */
+const hasAnyRole = (u: CurrentUser, roles: Role[]) => {
+  if (!ROLES_ENABLED) return true
+  if (isGlobalAdmin(u)) return true
+  return u.roles.some((r) => roles.includes(r as Role))
+}
+
+/** Trả về 'ALL' nếu user có quyền toàn cục, hoặc danh sách scope_id được phân công cho scopeType. */
+export function allowedScopeIds(
+  u: CurrentUser,
+  scopeType: ScopeType,
+  roles?: Role[],
+): 'ALL' | string[] {
+  if (!ROLES_ENABLED || isGlobalAdmin(u)) return 'ALL'
+  const list = u.assignments ?? []
+  const matches = (r: string) => !roles || roles.includes(r as Role)
+  if (list.some((a) => a.scope_type === 'GLOBAL' && matches(a.role)))
+    return 'ALL'
+  const ids = new Set<string>()
+  for (const a of list) {
+    if (a.scope_type === scopeType && a.scope_id && matches(a.role)) {
+      ids.add(a.scope_id)
+    }
+  }
+  return [...ids]
+}
+
+export function assignedWarehouseIds(u: CurrentUser): 'ALL' | string[] {
+  return allowedScopeIds(u, 'WAREHOUSE', [
+    'SYSTEM_ADMIN',
+    'INVENTORY_MANAGER',
+    'WAREHOUSE_STAFF',
+  ])
+}
+
+export function defaultWarehouseId(u: CurrentUser): string | undefined {
+  const list = (u.assignments ?? []).filter(
+    (a) => a.scope_type === 'WAREHOUSE' && a.scope_id,
+  )
+  const def = list.find((a) => a.is_default) ?? list[0]
+  return def?.scope_id ?? undefined
+}
+
+export function canOperateWarehouse(
+  u: CurrentUser,
+  warehouseId: string,
+): boolean {
+  const allowed = assignedWarehouseIds(u)
+  return allowed === 'ALL' || allowed.includes(String(warehouseId))
+}
+
+export function canApproveWarehouse(
+  u: CurrentUser,
+  warehouseId: string,
+): boolean {
+  const allowed = allowedScopeIds(u, 'WAREHOUSE', [
+    'SYSTEM_ADMIN',
+    'INVENTORY_MANAGER',
+  ])
+  return allowed === 'ALL' || allowed.includes(String(warehouseId))
+}
+
+/** Ma trận phân quyền SRS §2.3.2. Server vẫn kiểm tra lại; đây chỉ để ẩn/hiện nút & khóa phạm vi UI. */
 export const permissions = {
   viewWarehouses: (u: CurrentUser) =>
     hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
-  manageWarehouses: (u: CurrentUser) => hasAnyRole(u, ['INVENTORY_MANAGER']),
+  manageWarehouses: (u: CurrentUser) =>
+    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER']),
   viewSuppliers: (u: CurrentUser) =>
     hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
-  manageSuppliers: (u: CurrentUser) => hasAnyRole(u, ['INVENTORY_MANAGER']),
+  manageSuppliers: (u: CurrentUser) =>
+    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER']),
   viewStockReceipts: (u: CurrentUser) =>
     hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
   manageStockReceipts: (u: CurrentUser) =>
-    hasAnyRole(u, ['INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  approveStockReceipts: (u: CurrentUser, warehouseId: string) =>
+    canApproveWarehouse(u, warehouseId),
   viewStockIssues: (u: CurrentUser) =>
     hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
   manageStockIssues: (u: CurrentUser) =>
-    hasAnyRole(u, ['INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  approveStockIssues: (u: CurrentUser, warehouseId: string) =>
+    canApproveWarehouse(u, warehouseId),
 }
 
 export function roleSummary(u: CurrentUser) {
   if (!ROLES_ENABLED || u.roles.length === 0) return '@' + u.username
-  return u.roles.map((r) => ROLE_LABELS[r as Role] ?? r).join(', ')
+  const roleLabel = u.roles.map((r) => ROLE_LABELS[r as Role] ?? r).join(', ')
+  const whCodes = [
+    ...new Set(
+      (u.assignments ?? [])
+        .filter((a) => a.scope_type === 'WAREHOUSE' && a.scope_code)
+        .map((a) => a.scope_code!),
+    ),
+  ]
+  if (whCodes.length > 0) return `${roleLabel} · ${whCodes.join(', ')}`
+  return roleLabel
 }
 
 export const initials = (name: string) =>

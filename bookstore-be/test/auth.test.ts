@@ -65,6 +65,7 @@ describe('POST /api/v1/auth/login', () => {
       username: 'qlkho',
       display_name: 'Quản lý kho',
       roles: [],
+      assignments: [],
     })
     expect(res.body.data.user.password_hash).toBeUndefined()
     const cookie = sessionCookie(res)

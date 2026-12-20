@@ -115,6 +115,10 @@ export const createReceiptBody = z
       .union([idField('Yêu cầu xuất nguồn'), z.null()])
       .optional()
       .transform((v) => v ?? null),
+    source_warehouse_id: z
+      .union([idField('Kho xuất nguồn'), z.null()])
+      .optional()
+      .transform((v) => v ?? null),
     note: optionalText(2000),
     items: z
       .array(lineSchema)
@@ -142,13 +146,31 @@ export const createReceiptBody = z
             'Phiếu nhập nhà cung cấp không gắn với yêu cầu xuất chuyển kho.',
         })
       }
-    }
-    if (data.receipt_type === 'INTERNAL_TRANSFER') {
-      if (!data.source_issue_id) {
+      if (data.source_warehouse_id) {
         ctx.addIssue({
           code: 'custom',
-          path: ['source_issue_id'],
-          message: 'Vui lòng chọn yêu cầu xuất chuyển kho nguồn.',
+          path: ['source_warehouse_id'],
+          message: 'Phiếu nhập nhà cung cấp không có kho xuất nguồn.',
+        })
+      }
+    }
+    if (data.receipt_type === 'INTERNAL_TRANSFER') {
+      if (!data.source_issue_id && !data.source_warehouse_id) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['source_warehouse_id'],
+          message:
+            'Vui lòng chọn kho xuất nguồn hoặc yêu cầu xuất chuyển kho nguồn.',
+        })
+      }
+      if (
+        data.source_warehouse_id &&
+        data.source_warehouse_id === data.warehouse_id
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['source_warehouse_id'],
+          message: 'Kho xuất nguồn phải khác kho nhập.',
         })
       }
       if (data.supplier_id) {

@@ -36,6 +36,10 @@ import type {
 export function memoryUserStore() {
   const users = new Map<string, UserRecord>()
   const sessions = new Map<string, SessionRecord>()
+  const assignments = new Map<
+    string,
+    import('../../modules/auth/rbac.js').RoleAssignment[]
+  >()
   let nextId = 1
   const store: UserStore = {
     async findUserByUsername(username) {
@@ -43,6 +47,9 @@ export function memoryUserStore() {
     },
     async findUserById(id) {
       return users.get(id) ?? null
+    },
+    async listUserAssignments(userId) {
+      return assignments.get(userId) ?? []
     },
     async createUser(input) {
       const user: UserRecord = {
@@ -85,7 +92,7 @@ export function memoryUserStore() {
         if (s.user_id === userId && s.expires_at <= now) sessions.delete(id)
     },
   }
-  return { store, users, sessions }
+  return { store, users, sessions, assignments }
 }
 
 export interface AuditEntry {

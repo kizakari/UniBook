@@ -20,6 +20,8 @@ import {
 } from '@ant-design/icons'
 import { ApiError, isApiError } from '../../../lib/api/client'
 import {
+  assignedWarehouseIds,
+  defaultWarehouseId,
   permissions,
   useCurrentUser,
 } from '../../../modules/admin/current-user'
@@ -82,6 +84,12 @@ function NewStockIssuePage() {
 
   const issueType = Form.useWatch('issue_type', form) ?? 'INTERNAL_ALLOCATION'
   const warehouseId = Form.useWatch('warehouse_id', form)
+  const allowedWhIds = assignedWarehouseIds(user)
+  const singleWarehouseId =
+    allowedWhIds !== 'ALL' && allowedWhIds.length === 1
+      ? allowedWhIds[0]
+      : undefined
+  const initialWarehouseId = singleWarehouseId ?? defaultWarehouseId(user)
 
   if (!permissions.manageStockIssues(user))
     return (
@@ -315,7 +323,10 @@ function NewStockIssuePage() {
         <Form
           form={form}
           layout="vertical"
-          initialValues={{ issue_type: 'INTERNAL_ALLOCATION' }}
+          initialValues={{
+            issue_type: 'INTERNAL_ALLOCATION',
+            warehouse_id: initialWarehouseId,
+          }}
           onValuesChange={() => setDirty(true)}
         >
           <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
@@ -346,8 +357,12 @@ function NewStockIssuePage() {
               rules={[{ required: true, message: 'Vui lòng chọn kho xuất.' }]}
             >
               <Select
-                placeholder="Chọn kho đang hoạt động"
-                options={activeWarehouses.map((w) => ({
+                disabled={Boolean(singleWarehouseId)}
+                placeholder="Chọn kho được phân công"
+                options={(allowedWhIds === 'ALL'
+                  ? activeWarehouses
+                  : activeWarehouses.filter((w) => allowedWhIds.includes(w.id))
+                ).map((w) => ({
                   value: w.id,
                   label: `${w.code} – ${w.name}`,
                 }))}

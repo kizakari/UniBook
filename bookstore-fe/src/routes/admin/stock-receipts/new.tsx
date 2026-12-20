@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -20,20 +20,18 @@ import {
 } from '@ant-design/icons'
 import { ApiError, isApiError } from '../../../lib/api/client'
 import {
+  assignedWarehouseIds,
+  defaultWarehouseId,
   permissions,
   useCurrentUser,
 } from '../../../modules/admin/current-user'
 import { QueryErrorState } from '../../../modules/admin/states'
 import { ReceiptStatusTag } from '../../../modules/stock-receipt/components/receipt-status-tag'
 import { SkuPickerDrawer } from '../../../modules/stock-receipt/components/sku-picker-drawer'
-import {
-  eligibleTransferIssuesQuery,
-  useCreateStockReceipt,
-} from '../../../modules/stock-receipt/queries'
+import { useCreateStockReceipt } from '../../../modules/stock-receipt/queries'
 import {
   FORMAT_LABELS,
   RECEIPT_TYPE_LABELS,
-  type EligibleTransferIssue,
   type PhysicalVariantOption,
   type ReceiptType,
 } from '../../../modules/stock-receipt/types'
@@ -41,12 +39,6 @@ import { supplierListQuery } from '../../../modules/supplier/queries'
 import { warehouseListQuery } from '../../../modules/warehouse/queries'
 
 export const Route = createFileRoute('/admin/stock-receipts/new')({
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { source_issue_id?: string } =>
-    typeof search.source_issue_id === 'string' && search.source_issue_id
-      ? { source_issue_id: search.source_issue_id }
-      : {},
   staticData: {
     crumbs: ['Quản lý nhập kho', 'Yêu cầu nhập kho', 'Tạo mới'],
   },
@@ -69,14 +61,13 @@ interface FormValues {
   receipt_type: ReceiptType
   warehouse_id: string
   supplier_id?: string
-  source_issue_id?: string
+  source_warehouse_id?: string
   note?: string
 }
 
 function NewStockReceiptPage() {
   const { message, modal } = App.useApp()
   const navigate = useNavigate()
-  const { source_issue_id: initialSourceIssueId } = Route.useSearch()
   const user = useCurrentUser()
   const [form] = Form.useForm<FormValues>()
   const create = useCreateStockReceipt()
@@ -85,7 +76,6 @@ function NewStockReceiptPage() {
   const [lineError, setLineError] = useState<string | null>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const initializedFromQuery = useRef(false)
 
   const warehousesQuery = useQuery(
     warehouseListQuery({ status: 'ACTIVE', page: 1, limit: 100 }),
@@ -94,63 +84,21 @@ function NewStockReceiptPage() {
     supplierListQuery({ status: 'ACTIVE', page: 1, limit: 100 }),
   )
 
-  const receiptType =
-    Form.useWatch('receipt_type', form) ??
-    (initialSourceIssueId ? 'INTERNAL_TRANSFER' : 'SUPPLIER')
-  const sourceIssueId = Form.useWatch('source_issue_id', form)
+  const receiptType = Form.useWatch('receipt_type', form) ?? 'SUPPLIER'
+  const selectedWarehouseId = Form.useWatch('warehouse_id', form)
   const isTransfer = receiptType === 'INTERNAL_TRANSFER'
 
-  const eligibleIssuesQuery = useQuery({
-    ...eligibleTransferIssuesQuery(),
-    enabled: isTransfer || Boolean(initialSourceIssueId),
-  })
-
-  function applySourceIssue(
-    issueId: string | undefined,
-    issues: EligibleTransferIssue[] = eligibleIssuesQuery.data ?? [],
-  ) {
-    const found = issues.find((i) => i.id === issueId)
-    if (!found) {
-      form.setFieldsValue({ warehouse_id: undefined })
-      setLines([])
-      return
-    }
-    form.setFieldsValue({
-      receipt_type: 'INTERNAL_TRANSFER',
-      source_issue_id: found.id,
-      warehouse_id: found.destination_warehouse_id,
-      supplier_id: undefined,
-    })
-    setLines(
-      found.items.map((item) => ({
-        variant_id: item.variant_id,
-        sku: item.sku,
-        product_title: item.product_title,
-        product_slug: item.product_slug,
-        format: item.format,
-        requested_qty: item.actual_issued_qty,
-        unit_cost: null,
-        note: '',
-      })),
-    )
-    setLineError(null)
-  }
-
-  useEffect(() => {
-    if (
-      !initialSourceIssueId ||
-      initializedFromQuery.current ||
-      !eligibleIssuesQuery.data
-    ) {
-      return
-    }
-    initializedFromQuery.current = true
-    applySourceIssue(initialSourceIssueId, eligibleIssuesQuery.data)
-  }, [initialSourceIssueId, eligibleIssuesQuery.data])
-
-  const selectedSourceIssue = (eligibleIssuesQuery.data ?? []).find(
-    (i) => i.id === sourceIssueId,
-  )
+  const allActiveWarehouses = warehousesQuery.data?.data ?? []
+  const allowedWhIds = assignedWarehouseIds(user)
+  const myWarehouses =
+    allowedWhIds === 'ALL'
+      ? allActiveWarehouses
+      : allActiveWarehouses.filter((w) => allowedWhIds.includes(w.id))
+  const singleWarehouseId =
+    allowedWhIds !== 'ALL' && allowedWhIds.length === 1
+      ? allowedWhIds[0]
+      : undefined
+  const initialWarehouseId = singleWarehouseId ?? defaultWarehouseId(user)
 
   if (!permissions.manageStockReceipts(user))
     return (
@@ -231,20 +179,25 @@ function NewStockReceiptPage() {
           values.receipt_type === 'SUPPLIER'
             ? (values.supplier_id ?? null)
             : null,
-        source_issue_id:
-          values.receipt_type === 'INTERNAL_TRANSFER'
-            ? (values.source_issue_id ?? null)
-            : null,
+        source_issue_id: null,
+        source_warehouse_id: isTransfer
+          ? (values.source_warehouse_id ?? null)
+          : null,
         note: values.note?.trim() || null,
         items: lines.map((l) => ({
           variant_id: l.variant_id,
           requested_qty: l.requested_qty,
-          unit_cost:
-            values.receipt_type === 'INTERNAL_TRANSFER' ? null : l.unit_cost,
+          unit_cost: isTransfer ? null : l.unit_cost,
           note: l.note.trim() || null,
         })),
       })
-      message.success(`Đã tạo yêu cầu nhập kho ${created.receipt_code}.`)
+      if (isTransfer && created.source_issue_code) {
+        message.success(
+          `Đã tạo yêu cầu nhập ${created.receipt_code} và tự động gửi yêu cầu xuất ${created.source_issue_code} (Chờ duyệt) sang kho nguồn.`,
+        )
+      } else {
+        message.success(`Đã tạo yêu cầu nhập kho ${created.receipt_code}.`)
+      }
       void navigate({
         to: '/admin/stock-receipts/$receiptId',
         params: { receiptId: created.id },
@@ -280,28 +233,20 @@ function NewStockReceiptPage() {
       ),
     },
     {
-      title: isTransfer
-        ? 'Số lượng thực xuất từ kho nguồn'
-        : 'Số lượng yêu cầu',
+      title: 'Số lượng yêu cầu',
       dataIndex: 'requested_qty',
-      width: isTransfer ? 200 : 145,
-      align: isTransfer ? 'right' : 'left',
-      render: (qty: number, r) =>
-        isTransfer ? (
-          <span className="font-semibold text-[#0F172A] tabular-nums">
-            {qty} cuốn
-          </span>
-        ) : (
-          <InputNumber
-            min={1}
-            precision={0}
-            value={qty}
-            onChange={(v) =>
-              updateLine(r.variant_id, { requested_qty: Number(v ?? 1) })
-            }
-            className="w-full"
-          />
-        ),
+      width: 145,
+      render: (qty: number, r) => (
+        <InputNumber
+          min={1}
+          precision={0}
+          value={qty}
+          onChange={(v) =>
+            updateLine(r.variant_id, { requested_qty: Number(v ?? 1) })
+          }
+          className="w-full"
+        />
+      ),
     },
     ...(!isTransfer
       ? ([
@@ -339,25 +284,21 @@ function NewStockReceiptPage() {
         />
       ),
     },
-    ...(!isTransfer
-      ? ([
-          {
-            title: '',
-            key: 'remove',
-            width: 56,
-            align: 'right',
-            render: (_, r) => (
-              <Button
-                type="text"
-                danger
-                icon={<DeleteOutlined />}
-                aria-label={`Xóa ${r.sku}`}
-                onClick={() => removeLine(r.variant_id)}
-              />
-            ),
-          },
-        ] as NonNullable<TableProps<DraftLine>['columns']>)
-      : []),
+    {
+      title: '',
+      key: 'remove',
+      width: 56,
+      align: 'right',
+      render: (_, r) => (
+        <Button
+          type="text"
+          danger
+          icon={<DeleteOutlined />}
+          aria-label={`Xóa ${r.sku}`}
+          onClick={() => removeLine(r.variant_id)}
+        />
+      ),
+    },
   ]
 
   return (
@@ -377,8 +318,8 @@ function NewStockReceiptPage() {
               <ReceiptStatusTag status="DRAFT" />
             </div>
             <p className="mt-1 text-sm text-[#475569]">
-              Lập yêu cầu nhập kho mới từ nhà cung cấp và chọn danh sách SKU cần
-              nhập.
+              Lập yêu cầu nhập kho mới từ nhà cung cấp hoặc xin chuyển hàng từ
+              kho nội bộ khác.
             </p>
           </div>
         </div>
@@ -421,10 +362,8 @@ function NewStockReceiptPage() {
           form={form}
           layout="vertical"
           initialValues={{
-            receipt_type: initialSourceIssueId
-              ? 'INTERNAL_TRANSFER'
-              : 'SUPPLIER',
-            source_issue_id: initialSourceIssueId,
+            receipt_type: 'SUPPLIER',
+            warehouse_id: initialWarehouseId,
           }}
           onValuesChange={() => setDirty(true)}
         >
@@ -443,17 +382,12 @@ function NewStockReceiptPage() {
               rules={[{ required: true }]}
             >
               <Select
-                onChange={(nextType: ReceiptType) => {
+                onChange={() => {
                   form.setFieldsValue({
-                    warehouse_id: undefined,
                     supplier_id: undefined,
-                    source_issue_id: undefined,
+                    source_warehouse_id: undefined,
                   })
-                  setLines([])
                   setLineError(null)
-                  if (nextType === 'INTERNAL_TRANSFER') {
-                    void eligibleIssuesQuery.refetch()
-                  }
                 }}
                 options={[
                   {
@@ -468,51 +402,51 @@ function NewStockReceiptPage() {
               />
             </Form.Item>
 
-            {isTransfer && (
-              <Form.Item
-                name="source_issue_id"
-                label="Yêu cầu xuất chuyển kho nguồn"
-                rules={[
-                  {
-                    required: true,
-                    message: 'Vui lòng chọn yêu cầu xuất chuyển kho nguồn.',
-                  },
-                ]}
-              >
-                <Select
-                  showSearch
-                  optionFilterProp="label"
-                  loading={eligibleIssuesQuery.isLoading}
-                  placeholder="Chọn phiếu xuất chuyển kho đã hoàn tất"
-                  onChange={(val: string) => applySourceIssue(val)}
-                  options={(eligibleIssuesQuery.data ?? []).map((i) => ({
-                    value: i.id,
-                    label: `${i.issue_code} (${i.source_warehouse_code} → ${i.destination_warehouse_code} · ${i.total_issued_qty} cuốn)`,
-                  }))}
-                />
-              </Form.Item>
-            )}
-
             <Form.Item
               name="warehouse_id"
-              label="Kho nhập"
+              label={isTransfer ? 'Kho nhập (Kho đích)' : 'Kho nhập'}
               rules={[{ required: true, message: 'Vui lòng chọn kho nhập.' }]}
             >
               <Select
-                disabled={isTransfer}
-                placeholder={
-                  isTransfer
-                    ? 'Tự động khóa theo kho đích của phiếu xuất nguồn'
-                    : 'Chọn kho đang hoạt động'
-                }
-                options={(warehousesQuery.data?.data ?? []).map((w) => ({
+                disabled={Boolean(singleWarehouseId)}
+                placeholder="Chọn kho được phân công"
+                onChange={(val: string) => {
+                  if (
+                    isTransfer &&
+                    form.getFieldValue('source_warehouse_id') === val
+                  ) {
+                    form.setFieldValue('source_warehouse_id', undefined)
+                  }
+                }}
+                options={myWarehouses.map((w) => ({
                   value: w.id,
                   label: `${w.code} – ${w.name}`,
                 }))}
               />
             </Form.Item>
 
-            {receiptType === 'SUPPLIER' && (
+            {isTransfer ? (
+              <Form.Item
+                name="source_warehouse_id"
+                label="Kho xuất nguồn (Kho cấp hàng)"
+                rules={[
+                  {
+                    required: true,
+                    message: 'Vui lòng chọn kho xuất nguồn.',
+                  },
+                ]}
+              >
+                <Select
+                  placeholder="Chọn kho nguồn cần xin chuyển hàng"
+                  options={allActiveWarehouses
+                    .filter((w) => w.id !== selectedWarehouseId)
+                    .map((w) => ({
+                      value: w.id,
+                      label: `${w.code} – ${w.name}`,
+                    }))}
+                />
+              </Form.Item>
+            ) : (
               <Form.Item
                 name="supplier_id"
                 label="Nhà cung cấp"
@@ -531,25 +465,13 @@ function NewStockReceiptPage() {
             )}
           </div>
 
-          {isTransfer &&
-            !eligibleIssuesQuery.isLoading &&
-            (eligibleIssuesQuery.data?.length ?? 0) === 0 && (
-              <Alert
-                type="info"
-                showIcon
-                className="mb-4"
-                message="Chưa có yêu cầu xuất chuyển kho nào sẵn sàng để tạo phiếu nhập."
-                description="Chỉ những yêu cầu xuất chuyển kho nội bộ đã Hoàn thành hoặc Đã đóng phần còn lại (có số lượng thực xuất > 0) và chưa có phiếu nhập liên kết mới hiển thị tại đây."
-              />
-            )}
-
-          {isTransfer && selectedSourceIssue && (
+          {isTransfer && (
             <Alert
               type="info"
               showIcon
               className="mb-4"
-              message={`Đang liên kết với phiếu xuất ${selectedSourceIssue.issue_code}`}
-              description={`Xuất từ ${selectedSourceIssue.source_warehouse_code} – ${selectedSourceIssue.source_warehouse_name} đến ${selectedSourceIssue.destination_warehouse_code} – ${selectedSourceIssue.destination_warehouse_name}. Kho nhập và danh sách SKU được tự động đồng bộ theo số lượng thực xuất.`}
+              message="Tự động gửi yêu cầu xuất chuyển kho sang kho nguồn"
+              description="Khi lưu, hệ thống sẽ tự động tạo đồng thời 1 yêu cầu xuất chuyển kho (Chờ duyệt) tại kho nguồn và 1 yêu cầu nhập kho tại kho nhập, liên kết trực tiếp để theo dõi đối soát."
             />
           )}
 
@@ -570,20 +492,16 @@ function NewStockReceiptPage() {
               Danh sách SKU yêu cầu nhập
             </h2>
             <p className="mt-0.5 text-xs text-[#475569]">
-              {isTransfer
-                ? 'Danh sách SKU và số lượng được tự động nạp theo số lượng thực xuất của yêu cầu chuyển kho nguồn.'
-                : 'Chọn các ấn phẩm vật lý từ danh mục và nhập số lượng yêu cầu.'}
+              Chọn các ấn phẩm vật lý từ danh mục và nhập số lượng yêu cầu.
             </p>
           </div>
-          {!isTransfer && (
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => setDrawerOpen(true)}
-            >
-              Chọn SKU từ danh mục
-            </Button>
-          )}
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => setDrawerOpen(true)}
+          >
+            Chọn SKU từ danh mục
+          </Button>
         </div>
 
         {lineError && (
@@ -596,9 +514,8 @@ function NewStockReceiptPage() {
           dataSource={lines}
           pagination={false}
           locale={{
-            emptyText: isTransfer
-              ? 'Vui lòng chọn yêu cầu xuất chuyển kho nguồn ở phần Thông tin chung để nạp danh sách SKU.'
-              : 'Chưa có SKU nào. Nhấn "Chọn SKU từ danh mục" để thêm ấn phẩm.',
+            emptyText:
+              'Chưa có SKU nào. Nhấn "Chọn SKU từ danh mục" để thêm ấn phẩm.',
           }}
         />
       </section>

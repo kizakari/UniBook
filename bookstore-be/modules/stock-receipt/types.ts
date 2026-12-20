@@ -141,6 +141,8 @@ export interface StockReceiptDetail extends StockReceiptSummary {
     total_in_progress: number
     total_closed: number
     total_remaining: number
+    source_issued?: number
+    in_transit?: number
   }
   items: StockReceiptItem[]
   batches: StockReceiptBatch[]
@@ -166,6 +168,7 @@ export interface StockReceiptListQuery {
   to?: string
   page: number
   limit: number
+  allowed_warehouse_ids?: string[]
 }
 
 export interface StockReceiptLineInput {
@@ -204,6 +207,7 @@ export interface CreateStockReceiptInput {
   warehouse_id: string
   supplier_id: string | null
   source_issue_id: string | null
+  source_warehouse_id?: string | null
   note: string | null
   items: StockReceiptLineInput[]
 }

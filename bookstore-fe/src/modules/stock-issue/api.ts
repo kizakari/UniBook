@@ -5,6 +5,7 @@ import type {
   StockIssueDetail,
   StockIssueListQuery,
   StockIssueSummary,
+  TransferTrackingDetail,
   UpdateStockIssueInput,
 } from './types'
 
@@ -19,6 +20,13 @@ export const stockIssueApi = {
   async get(id: string): Promise<StockIssueDetail> {
     const res = await http.get<{ data: StockIssueDetail }>(
       `/stock-issues/${encodeURIComponent(id)}`,
+    )
+    return res.data.data
+  },
+
+  async getTracking(id: string): Promise<TransferTrackingDetail> {
+    const res = await http.get<{ data: TransferTrackingDetail }>(
+      `/stock-issues/${encodeURIComponent(id)}/tracking`,
     )
     return res.data.data
   },

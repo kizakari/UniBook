@@ -3,6 +3,7 @@
 import { QueryTypes } from 'sequelize'
 import type { Database } from '../../config/database.js'
 import { DATABASE_SCHEMA } from '../../config/database.js'
+import type { RoleAssignment } from './rbac.js'
 
 export type UserStatus = 'ACTIVE' | 'INACTIVE'
 
@@ -38,6 +39,7 @@ export interface NewUser {
 export interface UserStore {
   findUserByUsername(username: string): Promise<UserRecord | null>
   findUserById(id: string): Promise<UserRecord | null>
+  listUserAssignments(userId: string): Promise<RoleAssignment[]>
   createUser(input: NewUser): Promise<UserRecord>
   setPassword(id: string, passwordHash: string): Promise<void>
   recordLogin(userId: string, at: Date): Promise<void>
@@ -75,6 +77,28 @@ export function createUserStore(db: Database): UserStore {
         { id },
       )
       return row ?? null
+    },
+    async listUserAssignments(userId) {
+      try {
+        return await select<RoleAssignment>(
+          `SELECT
+             ura.role_code AS role,
+             ura.scope_type,
+             ura.scope_id::text AS scope_id,
+             CASE WHEN ura.scope_type = 'WAREHOUSE' THEN w.code ELSE NULL END AS scope_code,
+             CASE WHEN ura.scope_type = 'WAREHOUSE' THEN w.name ELSE NULL END AS scope_name,
+             ura.is_default
+           FROM ${S}.user_role_assignments ura
+           LEFT JOIN ${S}.warehouses w
+             ON ura.scope_type = 'WAREHOUSE' AND w.id = ura.scope_id
+           WHERE ura.user_id = :userId
+           ORDER BY ura.is_default DESC, ura.id ASC`,
+          { userId },
+        )
+      } catch {
+        // Nếu DB chưa chạy migration 012, trả rỗng để vẫn đăng nhập được.
+        return []
+      }
     },
     async createUser({ username, display_name, password_hash }) {
       const [row] = await select<UserRecord>(

@@ -36,6 +36,10 @@ import type {
   StockIssueMovement,
   StockIssueSummary,
   SubmitIssueDiscrepancyInput,
+  TransferReconciliationStatus,
+  TransferTrackingBatchSummary,
+  TransferTrackingDetail,
+  TransferTrackingItem,
   UpdateStockIssueInput,
 } from './types.js'
 
@@ -50,6 +54,7 @@ export interface StockIssueStore {
     query: StockIssueListQuery,
   ): Promise<{ rows: StockIssueSummary[]; total: number }>
   get(id: string): Promise<StockIssueDetail | null>
+  getTracking(id: string): Promise<TransferTrackingDetail | null>
   create(
     input: CreateStockIssueInput,
     actorId: string,
@@ -466,10 +471,37 @@ export function createStockIssueStore(db: Database): StockIssueStore {
       t,
     )
 
+    let totalReceived = 0
+    if (linkedReceipt) {
+      const [recRow] = await select<{ total_received: number }>(
+        `SELECT COALESCE(SUM(CASE WHEN b.status = 'COMPLETED' THEN bi.actual_qty ELSE 0 END), 0)::int AS total_received
+         FROM ${S}.receipt_batch_items bi
+         JOIN ${S}.stock_receipt_batches b ON b.id = bi.batch_id
+         WHERE bi.receipt_id = :receiptId`,
+        { receiptId: linkedReceipt.id },
+        t,
+      )
+      totalReceived = recRow?.total_received ?? 0
+    }
+
+    const inTransitQty =
+      head.issue_type === 'INTERNAL_TRANSFER'
+        ? Math.max(0, summary.total_issued - totalReceived)
+        : undefined
+
     return {
       ...head,
-      linked_receipt: linkedReceipt ?? null,
-      summary,
+      linked_receipt: linkedReceipt
+        ? {
+            ...linkedReceipt,
+            total_received: totalReceived,
+            in_transit_qty: inTransitQty ?? 0,
+          }
+        : null,
+      summary: {
+        ...summary,
+        ...(inTransitQty !== undefined ? { in_transit: inTransitQty } : {}),
+      },
       items,
       batches,
       movements,
@@ -604,6 +636,7 @@ export function createStockIssueStore(db: Database): StockIssueStore {
       to,
       page,
       limit,
+      allowed_warehouse_ids,
     }) {
       const where: string[] = []
       const params: Record<string, unknown> = {
@@ -619,6 +652,10 @@ export function createStockIssueStore(db: Database): StockIssueStore {
       if (warehouse_id) {
         where.push('i.warehouse_id = :warehouse_id')
         params.warehouse_id = warehouse_id
+      }
+      if (allowed_warehouse_ids && allowed_warehouse_ids.length > 0) {
+        where.push('i.warehouse_id IN (:allowed_warehouse_ids)')
+        params.allowed_warehouse_ids = allowed_warehouse_ids
       }
       if (issue_type) {
         where.push('i.issue_type = :issue_type')
@@ -688,6 +725,201 @@ export function createStockIssueStore(db: Database): StockIssueStore {
 
     async get(id) {
       return loadDetail(id)
+    },
+
+    async getTracking(id) {
+      const issue = await loadDetail(id)
+      if (!issue) return null
+      if (issue.issue_type !== 'INTERNAL_TRANSFER') {
+        throw issueErrors.invalidState(
+          'Chỉ hỗ trợ theo dõi chuyển kho cho yêu cầu loại Chuyển kho nội bộ.',
+        )
+      }
+
+      let receiptInfo: TransferTrackingDetail['receipt'] = null
+      const receiptItemBySource = new Map<
+        string,
+        { received_qty: number; closed_qty: number }
+      >()
+
+      if (issue.linked_receipt) {
+        const receiptId = issue.linked_receipt.id
+        const [recHead] = await select<{
+          id: string
+          receipt_code: string
+          status: string
+          warehouse_id: string
+          warehouse_code: string
+          warehouse_name: string
+          created_by_name: string
+          created_at: string
+          updated_at: string
+          submitted_by_name: string | null
+          submitted_at: string | null
+          reviewed_by_name: string | null
+          reviewed_at: string | null
+          completed_at: string | null
+          closed_at: string | null
+          closure_reason: string | null
+        }>(
+          `SELECT
+             r.id::text AS id,
+             r.receipt_code,
+             r.status,
+             r.warehouse_id::text AS warehouse_id,
+             w.code AS warehouse_code,
+             w.name AS warehouse_name,
+             COALESCE(uc.display_name, uc.username) AS created_by_name,
+             ${ISO('r.created_at')} AS created_at,
+             ${ISO('r.updated_at')} AS updated_at,
+             COALESCE(us.display_name, us.username) AS submitted_by_name,
+             ${ISO_OPT('r.submitted_at')} AS submitted_at,
+             COALESCE(ur.display_name, ur.username) AS reviewed_by_name,
+             ${ISO_OPT('r.reviewed_at')} AS reviewed_at,
+             ${ISO_OPT('r.completed_at')} AS completed_at,
+             ${ISO_OPT('r.closed_at')} AS closed_at,
+             r.closure_reason
+           FROM ${S}.stock_receipts r
+           JOIN ${S}.warehouses w ON w.id = r.warehouse_id
+           JOIN ${S}.users uc ON uc.id = r.created_by
+           LEFT JOIN ${S}.users us ON us.id = r.submitted_by
+           LEFT JOIN ${S}.users ur ON ur.id = r.reviewed_by
+           WHERE r.id = :receiptId`,
+          { receiptId },
+        )
+
+        if (recHead) {
+          const recItems = await select<{
+            source_issue_item_id: string | null
+            received_qty: number
+            closed_qty: number
+          }>(
+            `SELECT
+               sri.source_issue_item_id::text AS source_issue_item_id,
+               COALESCE(SUM(CASE WHEN b.status = 'COMPLETED' THEN bi.actual_qty ELSE 0 END), 0)::int AS received_qty,
+               COALESCE(sri.closed_qty, 0)::int AS closed_qty
+             FROM ${S}.stock_receipt_items sri
+             LEFT JOIN ${S}.receipt_batch_items bi ON bi.receipt_item_id = sri.id
+             LEFT JOIN ${S}.stock_receipt_batches b ON b.id = bi.batch_id
+             WHERE sri.receipt_id = :receiptId
+             GROUP BY sri.id, sri.source_issue_item_id, sri.closed_qty`,
+            { receiptId },
+          )
+          for (const ri of recItems) {
+            if (ri.source_issue_item_id) {
+              receiptItemBySource.set(ri.source_issue_item_id, {
+                received_qty: ri.received_qty,
+                closed_qty: ri.closed_qty,
+              })
+            }
+          }
+
+          const recBatches = await select<TransferTrackingBatchSummary>(
+            `SELECT
+               b.id::text AS id,
+               b.batch_code,
+               b.batch_no,
+               b.status,
+               COALESCE(u.display_name, u.username) AS created_by_name,
+               ${ISO('b.created_at')} AS created_at,
+               ${ISO_OPT('b.completed_at')} AS completed_at,
+               COALESCE(SUM(bi.planned_qty), 0)::int AS total_planned,
+               COALESCE(SUM(bi.actual_qty), 0)::int AS total_actual
+             FROM ${S}.stock_receipt_batches b
+             JOIN ${S}.users u ON u.id = b.created_by
+             LEFT JOIN ${S}.receipt_batch_items bi ON bi.batch_id = b.id
+             WHERE b.receipt_id = :receiptId
+             GROUP BY b.id, u.display_name, u.username
+             ORDER BY b.batch_no ASC`,
+            { receiptId },
+          )
+
+          receiptInfo = { ...recHead, batches: recBatches }
+        }
+      }
+
+      const items: TransferTrackingItem[] = issue.items.map((item) => {
+        const rec = receiptItemBySource.get(item.id)
+        const issuedQty = item.issued_qty
+        const receivedQty = rec?.received_qty ?? 0
+        const rawShortage = Math.max(0, issuedQty - receivedQty)
+        const closedShortageQty = Math.min(rawShortage, rec?.closed_qty ?? 0)
+        const inTransitQty = Math.max(0, rawShortage - closedShortageQty)
+
+        let reconciliation_status: TransferReconciliationStatus
+        if (issuedQty === 0) reconciliation_status = 'NOT_ISSUED'
+        else if (inTransitQty > 0) reconciliation_status = 'IN_TRANSIT'
+        else if (closedShortageQty > 0)
+          reconciliation_status = 'CLOSED_SHORTAGE'
+        else reconciliation_status = 'MATCHED'
+
+        return {
+          issue_item_id: item.id,
+          variant_id: item.variant_id,
+          sku: item.sku,
+          product_title: item.product_title,
+          product_slug: item.product_slug,
+          format: item.format,
+          requested_qty: item.requested_qty,
+          approved_qty: item.approved_qty,
+          issued_qty: issuedQty,
+          received_qty: receivedQty,
+          in_transit_qty: inTransitQty,
+          closed_shortage_qty: closedShortageQty,
+          reconciliation_status,
+        }
+      })
+
+      const issueBatches: TransferTrackingBatchSummary[] = issue.batches.map(
+        (b) => ({
+          id: b.id,
+          batch_code: b.batch_code,
+          batch_no: b.batch_no,
+          status: b.status,
+          created_by_name: b.created_by_name,
+          created_at: b.created_at,
+          completed_at: b.completed_at,
+          total_planned: b.items.reduce((s, i) => s + i.planned_qty, 0),
+          total_actual: b.items.reduce((s, i) => s + (i.actual_qty ?? 0), 0),
+        }),
+      )
+
+      return {
+        issue: {
+          id: issue.id,
+          issue_code: issue.issue_code,
+          status: issue.status,
+          warehouse_id: issue.warehouse_id,
+          warehouse_code: issue.warehouse_code,
+          warehouse_name: issue.warehouse_name,
+          destination_warehouse_id: issue.destination_warehouse_id,
+          destination_warehouse_code: issue.destination_warehouse_code,
+          destination_warehouse_name: issue.destination_warehouse_name,
+          created_by_name: issue.created_by_name,
+          created_at: issue.created_at,
+          updated_at: issue.updated_at,
+          submitted_by_name: issue.submitted_by_name,
+          submitted_at: issue.submitted_at,
+          reviewed_by_name: issue.reviewed_by_name,
+          reviewed_at: issue.reviewed_at,
+          completed_at: issue.completed_at,
+          closed_at: issue.closed_at,
+          batches: issueBatches,
+        },
+        receipt: receiptInfo,
+        summary: {
+          total_requested: items.reduce((s, i) => s + i.requested_qty, 0),
+          total_approved: items.reduce((s, i) => s + (i.approved_qty ?? 0), 0),
+          total_issued: items.reduce((s, i) => s + i.issued_qty, 0),
+          total_received: items.reduce((s, i) => s + i.received_qty, 0),
+          total_in_transit: items.reduce((s, i) => s + i.in_transit_qty, 0),
+          total_closed_shortage: items.reduce(
+            (s, i) => s + i.closed_shortage_qty,
+            0,
+          ),
+        },
+        items,
+      }
     },
 
     async create(input, actorId) {
@@ -944,47 +1176,6 @@ export function createStockIssueStore(db: Database): StockIssueStore {
               t,
             )
 
-            const [existingIssueBatch] = await select<{ id: string }>(
-              `SELECT id::text AS id
-               FROM ${S}.stock_issue_batches
-               WHERE issue_id = :id
-               LIMIT 1`,
-              { id },
-              t,
-            )
-
-            if (!existingIssueBatch && issueItems.length > 0) {
-              const issueBatchCode = formatIssueBatchCode(meta.issue_code, 1)
-              const [createdIssueBatch] = await select<{ id: string }>(
-                `INSERT INTO ${S}.stock_issue_batches
-                   (issue_id, batch_code, batch_no, status, note, created_by)
-                 VALUES (:issueId, :batchCode, 1, 'DRAFT', :note, :createdBy)
-                 RETURNING id::text AS id`,
-                {
-                  issueId: id,
-                  batchCode: issueBatchCode,
-                  note: `Lô xuất tự động tạo theo phiếu chuyển kho ${meta.issue_code}.`,
-                  createdBy: current.created_by,
-                },
-                t,
-              )
-              const issueBatchId = createdIssueBatch!.id
-              for (const item of issueItems) {
-                await exec(
-                  `INSERT INTO ${S}.issue_batch_items
-                     (issue_id, batch_id, issue_item_id, planned_qty, note)
-                   VALUES (:issueId, :batchId, :issueItemId, :plannedQty, NULL)`,
-                  {
-                    issueId: id,
-                    batchId: issueBatchId,
-                    issueItemId: item.id,
-                    plannedQty: item.requested_qty,
-                  },
-                  t,
-                )
-              }
-            }
-
             const [existingReceipt] = await select<{ id: string }>(
               `SELECT id::text AS id
                FROM ${S}.stock_receipts
@@ -997,7 +1188,6 @@ export function createStockIssueStore(db: Database): StockIssueStore {
 
             if (!existingReceipt) {
               const receiptCode = await nextTransferReceiptCode(t)
-              const batchCode = `${receiptCode.replace(/^YCN-/, 'LN-')}-01`
               const receiptCreatedBy = current.created_by
               const receiptSubmittedBy =
                 current.submitted_by ?? current.created_by
@@ -1024,56 +1214,17 @@ export function createStockIssueStore(db: Database): StockIssueStore {
               )
               const receiptId = createdReceipt!.id
 
-              const insertedReceiptItems: {
-                id: string
-                requested_qty: number
-              }[] = []
               for (const item of issueItems) {
-                const [ri] = await select<{ id: string }>(
+                await exec(
                   `INSERT INTO ${S}.stock_receipt_items
                      (receipt_id, variant_id, source_issue_item_id, requested_qty, unit_cost, note)
-                   VALUES (:receiptId, :variantId, :sourceIssueItemId, :requestedQty, NULL, :note)
-                   RETURNING id::text AS id`,
+                   VALUES (:receiptId, :variantId, :sourceIssueItemId, :requestedQty, NULL, :note)`,
                   {
                     receiptId,
                     variantId: item.variant_id,
                     sourceIssueItemId: item.id,
                     requestedQty: item.requested_qty,
                     note: item.note,
-                  },
-                  t,
-                )
-                insertedReceiptItems.push({
-                  id: ri!.id,
-                  requested_qty: item.requested_qty,
-                })
-              }
-
-              const [createdBatch] = await select<{ id: string }>(
-                `INSERT INTO ${S}.stock_receipt_batches
-                   (receipt_id, batch_code, batch_no, status, note, created_by)
-                 VALUES (:receiptId, :batchCode, 1, 'DRAFT', :note, :createdBy)
-                 RETURNING id::text AS id`,
-                {
-                  receiptId,
-                  batchCode,
-                  note: `Lô nhập tự động tạo theo phiếu xuất chuyển kho ${meta.issue_code}.`,
-                  createdBy: receiptCreatedBy,
-                },
-                t,
-              )
-              const batchId = createdBatch!.id
-
-              for (const ri of insertedReceiptItems) {
-                await exec(
-                  `INSERT INTO ${S}.receipt_batch_items
-                     (receipt_id, batch_id, receipt_item_id, planned_qty, note)
-                   VALUES (:receiptId, :batchId, :receiptItemId, :plannedQty, NULL)`,
-                  {
-                    receiptId,
-                    batchId,
-                    receiptItemId: ri.id,
-                    plannedQty: ri.requested_qty,
                   },
                   t,
                 )
@@ -1087,7 +1238,6 @@ export function createStockIssueStore(db: Database): StockIssueStore {
                   receiptId,
                   newValues: JSON.stringify({
                     receipt_code: receiptCode,
-                    batch_code: batchCode,
                     source_issue_id: id,
                     source_issue_code: meta.issue_code,
                     status: 'PENDING_APPROVAL',
@@ -1324,10 +1474,13 @@ export function createStockIssueStore(db: Database): StockIssueStore {
               'Dòng SKU không thuộc lô xuất này.',
             )
           }
-          if (line.actual_qty > target.planned_qty) {
+          if (
+            batch.status !== 'APPROVED' &&
+            line.actual_qty > target.planned_qty
+          ) {
             throw issueErrors.validation(
               'items',
-              `Số lượng thực xuất của ${target.sku} (${line.actual_qty}) không được vượt quá số kế hoạch (${target.planned_qty}).`,
+              `Số lượng thực xuất của ${target.sku} (${line.actual_qty}) vượt kế hoạch (${target.planned_qty}). Vui lòng gửi xử lý chênh lệch để quản lý duyệt trước khi hoàn tất.`,
             )
           }
 
@@ -1436,6 +1589,112 @@ export function createStockIssueStore(db: Database): StockIssueStore {
           { id, nextStatus },
           t,
         )
+
+        // Đồng bộ 1-1: mỗi lô xuất chuyển kho hoàn tất tự sinh đúng 1 lô nhập tương ứng (planned_qty = actual_qty)
+        if (updatedDetail.issue_type === 'INTERNAL_TRANSFER') {
+          const [linkedRec] = await select<{
+            id: string
+            receipt_code: string
+            created_by: string
+          }>(
+            `SELECT id::text AS id, receipt_code, created_by::text AS created_by
+             FROM ${S}.stock_receipts
+             WHERE source_issue_id = :id
+               AND status NOT IN ('REJECTED', 'CANCELLED', 'CLOSED', 'COMPLETED')
+             ORDER BY id DESC
+             LIMIT 1`,
+            { id },
+            t,
+          )
+          const shippedLines = input.items
+            .filter((l) => l.actual_qty > 0)
+            .map((l) => ({
+              issue_item_id: byId.get(l.batch_item_id)!.issue_item_id,
+              actual_qty: l.actual_qty,
+            }))
+
+          if (linkedRec && shippedLines.length > 0) {
+            const recItems = await select<{
+              id: string
+              source_issue_item_id: string | null
+            }>(
+              `SELECT id::text AS id, source_issue_item_id::text AS source_issue_item_id
+               FROM ${S}.stock_receipt_items
+               WHERE receipt_id = :receiptId AND source_issue_item_id IS NOT NULL`,
+              { receiptId: linkedRec.id },
+              t,
+            )
+            const recItemBySource = new Map(
+              recItems
+                .filter((r) => r.source_issue_item_id)
+                .map((r) => [r.source_issue_item_id!, r.id]),
+            )
+            const matchedLines = shippedLines
+              .map((l) => ({
+                receipt_item_id: recItemBySource.get(l.issue_item_id),
+                planned_qty: l.actual_qty,
+              }))
+              .filter(
+                (l): l is { receipt_item_id: string; planned_qty: number } =>
+                  Boolean(l.receipt_item_id),
+              )
+
+            if (matchedLines.length > 0) {
+              const [maxBatchRow] = await select<{ max_no: number }>(
+                `SELECT COALESCE(MAX(batch_no), 0)::int AS max_no
+                 FROM ${S}.stock_receipt_batches
+                 WHERE receipt_id = :receiptId`,
+                { receiptId: linkedRec.id },
+                t,
+              )
+              const nextBatchNo = (maxBatchRow?.max_no ?? 0) + 1
+              const recBatchCode = `${linkedRec.receipt_code.replace(/^YCN-/, 'LN-')}-${String(nextBatchNo).padStart(2, '0')}`
+
+              const [createdRecBatch] = await select<{ id: string }>(
+                `INSERT INTO ${S}.stock_receipt_batches
+                   (receipt_id, batch_code, batch_no, status, note, created_by)
+                 VALUES (:receiptId, :batchCode, :batchNo, 'DRAFT', :note, :createdBy)
+                 RETURNING id::text AS id`,
+                {
+                  receiptId: linkedRec.id,
+                  batchCode: recBatchCode,
+                  batchNo: nextBatchNo,
+                  note: `Lô nhập tương ứng lô xuất ${batch.batch_code} (${issue.issue_code}).`,
+                  createdBy: linkedRec.created_by,
+                },
+                t,
+              )
+              for (const ml of matchedLines) {
+                await exec(
+                  `INSERT INTO ${S}.receipt_batch_items
+                     (receipt_id, batch_id, receipt_item_id, planned_qty, note)
+                   VALUES (:receiptId, :batchId, :receiptItemId, :plannedQty, NULL)`,
+                  {
+                    receiptId: linkedRec.id,
+                    batchId: createdRecBatch!.id,
+                    receiptItemId: ml.receipt_item_id,
+                    plannedQty: ml.planned_qty,
+                  },
+                  t,
+                )
+              }
+              await exec(
+                `INSERT INTO ${S}.audit_logs (actor_id, entity_type, entity_id, action, old_values, new_values)
+                 VALUES (:actorId, 'STOCK_RECEIPT', :receiptId, 'SYNC_BATCH', NULL, CAST(:newValues AS jsonb))`,
+                {
+                  actorId,
+                  receiptId: linkedRec.id,
+                  newValues: JSON.stringify({
+                    receipt_batch_code: recBatchCode,
+                    source_issue_batch: batch.batch_code,
+                    lines: matchedLines,
+                  }),
+                },
+                t,
+              )
+            }
+          }
+        }
 
         await audit(
           t,
@@ -1577,6 +1836,58 @@ export function createStockIssueStore(db: Database): StockIssueStore {
           )
         }
 
+        const [issueTypeRow] = await select<{ issue_type: string }>(
+          `SELECT issue_type FROM ${S}.stock_issues WHERE id = :id`,
+          { id },
+          t,
+        )
+        if (issueTypeRow?.issue_type === 'DAMAGED_GOODS_DISPOSAL') {
+          const overCheck = await select<{
+            sku: string
+            actual_qty: number
+            approved_qty: number | null
+            already_issued: number
+            other_open_planned: number
+          }>(
+            `SELECT
+               v.sku,
+               bi.actual_qty,
+               sii.approved_qty,
+               COALESCE((
+                 SELECT SUM(bi2.actual_qty)
+                 FROM ${S}.issue_batch_items bi2
+                 JOIN ${S}.stock_issue_batches b2 ON b2.id = bi2.batch_id
+                 WHERE bi2.issue_item_id = sii.id AND b2.status = 'COMPLETED'
+               ), 0)::int AS already_issued,
+               COALESCE((
+                 SELECT SUM(bi3.planned_qty)
+                 FROM ${S}.issue_batch_items bi3
+                 JOIN ${S}.stock_issue_batches b3 ON b3.id = bi3.batch_id
+                 WHERE bi3.issue_item_id = sii.id
+                   AND b3.id <> :batchId
+                   AND b3.status IN ('DRAFT', 'PENDING_REVIEW', 'APPROVED')
+               ), 0)::int AS other_open_planned
+             FROM ${S}.issue_batch_items bi
+             JOIN ${S}.stock_issue_items sii ON sii.id = bi.issue_item_id
+             JOIN ${S}.product_variants v ON v.id = sii.variant_id
+             WHERE bi.batch_id = :batchId AND bi.actual_qty > bi.planned_qty`,
+            { batchId },
+            t,
+          )
+          for (const row of overCheck) {
+            if (
+              row.approved_qty !== null &&
+              row.already_issued + row.other_open_planned + row.actual_qty >
+                row.approved_qty
+            ) {
+              throw issueErrors.validation(
+                'items',
+                `Chứng từ xuất hủy hàng hỏng không cho phép tăng hạn mức duyệt thông qua chênh lệch (${row.sku}).`,
+              )
+            }
+          }
+        }
+
         await exec(
           `DELETE FROM ${S}.issue_discrepancy_items WHERE batch_id = :batchId`,
           { batchId },
@@ -1689,6 +2000,95 @@ export function createStockIssueStore(db: Database): StockIssueStore {
           },
           t,
         )
+
+        if (input.decision === 'APPROVED') {
+          const [issueTypeRow] = await select<{ issue_type: string }>(
+            `SELECT issue_type FROM ${S}.stock_issues WHERE id = :id`,
+            { id },
+            t,
+          )
+          const discItems = await select<{
+            disc_item_id: string
+            issue_item_id: string
+            sku: string
+            planned_qty: number
+            actual_qty: number | null
+            approved_qty: number | null
+            already_issued: number
+            other_open_planned: number
+          }>(
+            `SELECT
+               di.id::text AS disc_item_id,
+               bi.issue_item_id::text AS issue_item_id,
+               v.sku,
+               bi.planned_qty,
+               bi.actual_qty,
+               sii.approved_qty,
+               COALESCE((
+                 SELECT SUM(bi2.actual_qty)
+                 FROM ${S}.issue_batch_items bi2
+                 JOIN ${S}.stock_issue_batches b2 ON b2.id = bi2.batch_id
+                 WHERE bi2.issue_item_id = sii.id AND b2.status = 'COMPLETED'
+               ), 0)::int AS already_issued,
+               COALESCE((
+                 SELECT SUM(bi3.planned_qty)
+                 FROM ${S}.issue_batch_items bi3
+                 JOIN ${S}.stock_issue_batches b3 ON b3.id = bi3.batch_id
+                 WHERE bi3.issue_item_id = sii.id
+                   AND b3.id <> :batchId
+                   AND b3.status IN ('DRAFT', 'PENDING_REVIEW', 'APPROVED')
+               ), 0)::int AS other_open_planned
+             FROM ${S}.issue_discrepancy_items di
+             JOIN ${S}.issue_batch_items bi ON bi.id = di.batch_item_id
+             JOIN ${S}.stock_issue_items sii ON sii.id = bi.issue_item_id
+             JOIN ${S}.product_variants v ON v.id = sii.variant_id
+             WHERE di.discrepancy_id = :discId`,
+            { discId: disc.id, batchId },
+            t,
+          )
+
+          for (const item of discItems) {
+            if (
+              item.actual_qty !== null &&
+              item.actual_qty > item.planned_qty &&
+              item.approved_qty !== null
+            ) {
+              const neededApproved =
+                item.already_issued + item.other_open_planned + item.actual_qty
+              if (neededApproved > item.approved_qty) {
+                if (issueTypeRow?.issue_type === 'DAMAGED_GOODS_DISPOSAL') {
+                  throw issueErrors.validation(
+                    'items',
+                    `Chứng từ xuất hủy hàng hỏng không cho phép tăng hạn mức duyệt thông qua chênh lệch (${item.sku}).`,
+                  )
+                }
+                await exec(
+                  `UPDATE ${S}.stock_issue_items
+                   SET approved_qty = :nextApproved, updated_at = NOW()
+                   WHERE id = :issueItemId`,
+                  {
+                    issueItemId: item.issue_item_id,
+                    nextApproved: neededApproved,
+                  },
+                  t,
+                )
+                await exec(
+                  `UPDATE ${S}.issue_discrepancy_items
+                   SET approved_qty_before = :beforeQty,
+                       approved_qty_after = :afterQty,
+                       updated_at = NOW()
+                   WHERE id = :discItemId`,
+                  {
+                    discItemId: item.disc_item_id,
+                    beforeQty: item.approved_qty,
+                    afterQty: neededApproved,
+                  },
+                  t,
+                )
+              }
+            }
+          }
+        }
 
         const nextStatus =
           input.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED'

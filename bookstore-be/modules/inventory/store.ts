@@ -51,6 +51,13 @@ export function createInventoryStore(db: Database): InventoryStore {
         where.push(`i.warehouse_id = :warehouseId`)
         params.warehouseId = query.warehouse_id
       }
+      if (
+        query.allowed_warehouse_ids &&
+        query.allowed_warehouse_ids.length > 0
+      ) {
+        where.push(`i.warehouse_id IN (:allowedWarehouseIds)`)
+        params.allowedWarehouseIds = query.allowed_warehouse_ids
+      }
       if (query.variant_id) {
         where.push(`i.variant_id = :variantId`)
         params.variantId = query.variant_id

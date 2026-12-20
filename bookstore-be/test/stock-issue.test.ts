@@ -91,6 +91,10 @@ function fakeIssueStore() {
       calls.push({ method: 'get', args })
       return args[0] === '1' ? sampleDetail : null
     },
+    getTracking: async (...args) => {
+      calls.push({ method: 'getTracking', args })
+      return null
+    },
     create: async (...args) => {
       calls.push({ method: 'create', args })
       return sampleDetail

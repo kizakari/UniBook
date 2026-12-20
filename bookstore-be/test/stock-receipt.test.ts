@@ -410,5 +410,21 @@ describe('stock receipt API', () => {
       items: [{ variant_id: '1', requested_qty: 20 }],
     })
     expect(valid.status).toBe(201)
+
+    const pullSameWarehouse = await post(BASE, {
+      receipt_type: 'INTERNAL_TRANSFER',
+      warehouse_id: '3',
+      source_warehouse_id: '3',
+      items: [{ variant_id: '1', requested_qty: 10 }],
+    })
+    expect(pullSameWarehouse.status).toBe(422)
+
+    const pullValid = await post(BASE, {
+      receipt_type: 'INTERNAL_TRANSFER',
+      warehouse_id: '3',
+      source_warehouse_id: '2',
+      items: [{ variant_id: '1', requested_qty: 10 }],
+    })
+    expect(pullValid.status).toBe(201)
   })
 })

@@ -29,10 +29,12 @@ import {
   SaveOutlined,
   SendOutlined,
   StopOutlined,
+  SwapOutlined,
 } from '@ant-design/icons'
 import { isApiError } from '../../../lib/api/client'
 import { formatDate } from '../../../lib/format'
 import {
+  canOperateWarehouse,
   permissions,
   useCurrentUser,
 } from '../../../modules/admin/current-user'
@@ -276,33 +278,28 @@ function IssueDetailView({ issue }: { issue: StockIssueDetail }) {
       )
     }
   }
+  const canOperate = canManage && canOperateWarehouse(user, issue.warehouse_id)
   const canReview =
-    canManage &&
+    permissions.approveStockIssues(user, issue.warehouse_id) &&
     issue.status === 'PENDING_APPROVAL' &&
     user.id !== issue.created_by &&
     user.id !== issue.submitted_by
   const canCancel =
-    canManage &&
+    canOperate &&
     ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(issue.status) &&
     issue.batches.length === 0
   const hasOpenBatches = issue.batches.some((b) =>
     ['DRAFT', 'PENDING_REVIEW', 'APPROVED'].includes(b.status),
   )
   const canCreateBatch =
-    canManage &&
+    canOperate &&
     (issue.status === 'APPROVED' || issue.status === 'PARTIAL') &&
     availableForBatch.length > 0
   const canCloseRemaining =
-    canManage &&
+    canOperate &&
     issue.status === 'PARTIAL' &&
     !hasOpenBatches &&
     summary.total_remaining > 0
-  const canCreateTransferReceipt =
-    permissions.manageStockReceipts(user) &&
-    issue.issue_type === 'INTERNAL_TRANSFER' &&
-    ['COMPLETED', 'CLOSED'].includes(issue.status) &&
-    !issue.linked_receipt &&
-    summary.total_issued > 0
 
   const skuColumns: TableProps<StockIssueItem>['columns'] = [
     {
@@ -793,6 +790,14 @@ function IssueDetailView({ issue }: { issue: StockIssueDetail }) {
               <Link to="/admin/stock-issues">
                 <Button icon={<ArrowLeftOutlined />}>Quay lại danh sách</Button>
               </Link>
+              {issue.issue_type === 'INTERNAL_TRANSFER' && (
+                <Link
+                  to="/admin/stock-issues/$issueId/tracking"
+                  params={{ issueId: issue.id }}
+                >
+                  <Button icon={<SwapOutlined />}>Theo dõi chuyển kho</Button>
+                </Link>
+              )}
               {canEdit && (
                 <Button icon={<EditOutlined />} onClick={startEdit}>
                   Chỉnh sửa
@@ -852,20 +857,6 @@ function IssueDetailView({ issue }: { issue: StockIssueDetail }) {
                 >
                   Đóng phần còn lại
                 </Button>
-              )}
-              {canCreateTransferReceipt && (
-                <Link
-                  to="/admin/stock-receipts/new"
-                  search={{ source_issue_id: issue.id }}
-                >
-                  <Button
-                    type="primary"
-                    icon={<PlusOutlined />}
-                    className="!bg-[#006A63] hover:!bg-[#00554f]"
-                  >
-                    Tạo yêu cầu nhập kho
-                  </Button>
-                </Link>
               )}
             </>
           )}
@@ -1025,6 +1016,21 @@ function IssueDetailView({ issue }: { issue: StockIssueDetail }) {
                     >
                       {issue.linked_receipt.receipt_code}
                     </Link>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 font-medium text-[#334155] tabular-nums">
+                        Kho đích đã nhận:{' '}
+                        {issue.linked_receipt.total_received ?? 0}
+                      </span>
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2 py-0.5 font-semibold tabular-nums ${
+                          (issue.summary.in_transit ?? 0) > 0
+                            ? 'border-amber-200 bg-amber-50 text-amber-800'
+                            : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        Đang vận chuyển: {issue.summary.in_transit ?? 0} cuốn
+                      </span>
+                    </div>
                   </div>
                 )}
               </>
@@ -1453,7 +1459,7 @@ function IssueDetailView({ issue }: { issue: StockIssueDetail }) {
               updated.linked_receipt
             ) {
               message.success(
-                `Đã phê duyệt ${issue.issue_code} và tự động gửi yêu cầu nhập kho ${updated.linked_receipt.receipt_code} (Chờ duyệt) kèm lô nhập sang kho đích.`,
+                `Đã phê duyệt ${issue.issue_code} và tự động gửi yêu cầu nhập kho ${updated.linked_receipt.receipt_code} (Chờ duyệt) sang kho đích. Các lô nhập sẽ tự động đồng bộ theo từng lô xuất hoàn thành.`,
               )
             } else {
               message.success(`Đã phê duyệt yêu cầu ${issue.issue_code}.`)
@@ -1472,7 +1478,7 @@ function IssueDetailView({ issue }: { issue: StockIssueDetail }) {
             showIcon
             className="mb-4"
             message="Tự động tạo yêu cầu nhập kho cho kho đích"
-            description="Sau khi phê duyệt, hệ thống sẽ tự động gửi 1 yêu cầu nhập kho nội bộ ở trạng thái Chờ duyệt kèm lô nhập tương ứng sang kho đích để bên nhận kiểm duyệt và nhập kho."
+            description="Sau khi phê duyệt, hệ thống sẽ tự động gửi 1 yêu cầu nhập kho nội bộ ở trạng thái Chờ duyệt sang kho đích. Mỗi khi kho xuất hoàn thành một lô xuất, hệ thống sẽ tự động tạo lô nhập tương ứng với số lượng thực xuất cho kho đích."
           />
         )}
         {reviewMut.error && (

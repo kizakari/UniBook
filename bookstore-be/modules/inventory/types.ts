@@ -32,4 +32,5 @@ export interface InventoryListQuery {
   low_stock?: boolean
   page: number
   limit: number
+  allowed_warehouse_ids?: string[]
 }

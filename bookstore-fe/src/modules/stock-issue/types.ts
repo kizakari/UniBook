@@ -167,6 +167,8 @@ export interface StockIssueDetail extends StockIssueSummary {
     id: string
     receipt_code: string
     status: string
+    total_received?: number
+    in_transit_qty?: number
   } | null
   summary: {
     total_requested: number
@@ -175,6 +177,7 @@ export interface StockIssueDetail extends StockIssueSummary {
     total_in_progress: number
     total_closed: number
     total_remaining: number
+    in_transit?: number
   }
   items: StockIssueItem[]
   batches: StockIssueBatch[]
@@ -311,4 +314,87 @@ export interface StockIssueBatchDetail {
   items: IssueBatchDetailItem[]
   discrepancy: IssueBatchDiscrepancy | null
   movements: StockIssueMovement[]
+}
+
+export type TransferReconciliationStatus =
+  'NOT_ISSUED' | 'IN_TRANSIT' | 'MATCHED' | 'CLOSED_SHORTAGE'
+
+export interface TransferTrackingItem {
+  issue_item_id: string
+  variant_id: string
+  sku: string
+  product_title: string
+  product_slug: string
+  format: string
+  requested_qty: number
+  approved_qty: number | null
+  issued_qty: number
+  received_qty: number
+  in_transit_qty: number
+  closed_shortage_qty: number
+  reconciliation_status: TransferReconciliationStatus
+}
+
+export interface TransferTrackingBatchSummary {
+  id: string
+  batch_code: string
+  batch_no: number
+  status: string
+  created_by_name: string
+  created_at: string
+  completed_at: string | null
+  total_planned: number
+  total_actual: number
+}
+
+export interface TransferTrackingDetail {
+  issue: {
+    id: string
+    issue_code: string
+    status: IssueStatus
+    warehouse_id: string
+    warehouse_code: string
+    warehouse_name: string
+    destination_warehouse_id: string | null
+    destination_warehouse_code: string | null
+    destination_warehouse_name: string | null
+    created_by_name: string
+    created_at: string
+    updated_at: string
+    submitted_by_name: string | null
+    submitted_at: string | null
+    reviewed_by_name: string | null
+    reviewed_at: string | null
+    completed_at: string | null
+    closed_at: string | null
+    batches: TransferTrackingBatchSummary[]
+  }
+  receipt: {
+    id: string
+    receipt_code: string
+    status: string
+    warehouse_id: string
+    warehouse_code: string
+    warehouse_name: string
+    created_by_name: string
+    created_at: string
+    updated_at: string
+    submitted_by_name: string | null
+    submitted_at: string | null
+    reviewed_by_name: string | null
+    reviewed_at: string | null
+    completed_at: string | null
+    closed_at: string | null
+    closure_reason: string | null
+    batches: TransferTrackingBatchSummary[]
+  } | null
+  summary: {
+    total_requested: number
+    total_approved: number
+    total_issued: number
+    total_received: number
+    total_in_transit: number
+    total_closed_shortage: number
+  }
+  items: TransferTrackingItem[]
 }

@@ -21,9 +21,11 @@ import {
   PlusOutlined,
   SendOutlined,
   StopOutlined,
+  SwapOutlined,
 } from '@ant-design/icons'
 import { formatDate } from '../../../lib/format'
 import {
+  canOperateWarehouse,
   permissions,
   useCurrentUser,
 } from '../../../modules/admin/current-user'
@@ -122,25 +124,27 @@ function ReceiptDetailView({ receipt }: { receipt: StockReceiptDetail }) {
         )
       : 0
 
-  const canSubmit = canManage && receipt.status === 'DRAFT'
+  const canOperate =
+    canManage && canOperateWarehouse(user, receipt.warehouse_id)
+  const canSubmit = canOperate && receipt.status === 'DRAFT'
   const canReview =
-    canManage &&
+    permissions.approveStockReceipts(user, receipt.warehouse_id) &&
     receipt.status === 'PENDING_APPROVAL' &&
     user.id !== receipt.created_by &&
     user.id !== receipt.submitted_by
   const canCancel =
-    canManage &&
+    canOperate &&
     ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(receipt.status) &&
     receipt.batches.length === 0
   const hasOpenBatches = receipt.batches.some((b) =>
     ['DRAFT', 'PENDING_REVIEW', 'APPROVED'].includes(b.status),
   )
   const canCreateBatch =
-    canManage &&
+    canOperate &&
     (receipt.status === 'APPROVED' || receipt.status === 'PARTIAL') &&
     receipt.items.some((i) => i.remaining_qty - i.in_progress_qty > 0)
   const canCloseRemaining =
-    canManage &&
+    canOperate &&
     receipt.status === 'PARTIAL' &&
     !hasOpenBatches &&
     summary.total_remaining > 0
@@ -588,6 +592,15 @@ function ReceiptDetailView({ receipt }: { receipt: StockReceiptDetail }) {
           <Link to="/admin/stock-receipts">
             <Button icon={<ArrowLeftOutlined />}>Quay lại danh sách</Button>
           </Link>
+          {receipt.receipt_type === 'INTERNAL_TRANSFER' &&
+            receipt.source_issue_id && (
+              <Link
+                to="/admin/stock-issues/$issueId/tracking"
+                params={{ issueId: receipt.source_issue_id }}
+              >
+                <Button icon={<SwapOutlined />}>Theo dõi chuyển kho</Button>
+              </Link>
+            )}
           {canCancel && (
             <Button
               danger
@@ -723,6 +736,22 @@ function ReceiptDetailView({ receipt }: { receipt: StockReceiptDetail }) {
                   <div className="text-xs text-[#475569]">
                     Từ kho: {receipt.source_warehouse_code} –{' '}
                     {receipt.source_warehouse_name}
+                  </div>
+                )}
+                {receipt.summary.in_transit !== undefined && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 font-medium text-[#334155] tabular-nums">
+                      Kho nguồn đã xuất: {receipt.summary.source_issued ?? 0}
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 font-semibold tabular-nums ${
+                        receipt.summary.in_transit > 0
+                          ? 'border-amber-200 bg-amber-50 text-amber-800'
+                          : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      Đang vận chuyển: {receipt.summary.in_transit} cuốn
+                    </span>
                   </div>
                 )}
               </div>

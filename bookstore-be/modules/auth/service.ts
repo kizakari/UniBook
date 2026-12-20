@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { HttpError } from '../../config/lib/errors.js'
+import type { RoleAssignment } from './rbac.js'
 import type { UserRecord, UserStore } from './store.js'
 
 /** Thông tin người dùng trả cho client (không có password_hash). */
@@ -8,8 +9,8 @@ export interface AuthUser {
   id: string
   username: string
   display_name: string
-  /** Chưa chia vai trò: luôn rỗng cho tới khi có bảng user_roles. */
   roles: string[]
+  assignments?: RoleAssignment[]
 }
 
 export interface LoginInput {
@@ -60,11 +61,15 @@ export const hashPassword = (password: string, cost = BCRYPT_COST) =>
 export const hashToken = (token: string) =>
   createHash('sha256').update(token, 'utf8').digest('hex')
 
-export const toAuthUser = (u: UserRecord): AuthUser => ({
+export const toAuthUser = (
+  u: UserRecord,
+  assignments: RoleAssignment[] = [],
+): AuthUser => ({
   id: u.id,
   username: u.username,
   display_name: u.display_name,
-  roles: [],
+  roles: [...new Set(assignments.map((a) => a.role))],
+  assignments,
 })
 
 export const normalizeUsername = (username: string) =>
@@ -147,7 +152,13 @@ export function createAuthService(
         ip_address: ip?.slice(0, 45) ?? null,
       })
       await store.recordLogin(user.id, at)
-      return { user: toAuthUser(user), token, expiresAt, persistent: remember }
+      const assignments = await store.listUserAssignments(user.id)
+      return {
+        user: toAuthUser(user, assignments),
+        token,
+        expiresAt,
+        persistent: remember,
+      }
     },
 
     async authenticate(token) {
@@ -171,7 +182,8 @@ export function createAuthService(
         TOUCH_INTERVAL_MS
       )
         await store.touchSession(id, at)
-      return toAuthUser(user)
+      const assignments = await store.listUserAssignments(user.id)
+      return toAuthUser(user, assignments)
     },
 
     async logout(token) {

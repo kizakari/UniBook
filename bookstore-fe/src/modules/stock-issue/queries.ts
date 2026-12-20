@@ -17,6 +17,7 @@ export const stockIssueKeys = {
   list: (query: StockIssueListQuery) =>
     [...stockIssueKeys.lists(), query] as const,
   detail: (id: string) => [...stockIssueKeys.all, 'detail', id] as const,
+  tracking: (id: string) => [...stockIssueKeys.all, 'tracking', id] as const,
   batch: (id: string, batchId: string) =>
     [...stockIssueKeys.all, 'batch', id, batchId] as const,
 }
@@ -32,6 +33,12 @@ export const stockIssueDetailQuery = (id: string) =>
   queryOptions({
     queryKey: stockIssueKeys.detail(id),
     queryFn: () => stockIssueApi.get(id),
+  })
+
+export const transferTrackingQuery = (id: string) =>
+  queryOptions({
+    queryKey: stockIssueKeys.tracking(id),
+    queryFn: () => stockIssueApi.getTracking(id),
   })
 
 export const issueBatchDetailQuery = (id: string, batchId: string) =>

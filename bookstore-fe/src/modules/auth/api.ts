@@ -7,12 +7,23 @@ import {
 } from '@tanstack/react-query'
 import { http } from '../../lib/api/client'
 
+export type ScopeType = 'GLOBAL' | 'WAREHOUSE' | 'BRANCH' | 'STORE' | 'REGISTER'
+
+export interface RoleAssignment {
+  role: string
+  scope_type: ScopeType
+  scope_id: string | null
+  scope_code: string | null
+  scope_name: string | null
+  is_default: boolean
+}
+
 export interface SessionUser {
   id: string
   username: string
   display_name: string
-  /** Rỗng cho tới khi backend có vai trò (user_roles). */
   roles: string[]
+  assignments?: RoleAssignment[]
 }
 
 export interface LoginInput {

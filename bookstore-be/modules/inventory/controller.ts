@@ -4,6 +4,11 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { HttpError } from '../../config/lib/errors.js'
 import { requireAuth } from '../auth/middleware.js'
+import {
+  allowedScopeIds,
+  assertScopeAccess,
+  WAREHOUSE_VIEW_ROLES,
+} from '../auth/rbac.js'
 import type { InventoryStore } from './store.js'
 
 const ID_PATTERN = /^[1-9][0-9]{0,17}$/
@@ -42,7 +47,30 @@ export function inventoryController(store: InventoryStore) {
 
   router.get('/inventory', requireAuth, async (req, res) => {
     const query = listQuery.parse(req.query)
-    const { rows, total } = await store.list(query)
+    const allowed = allowedScopeIds(
+      req.user!,
+      'WAREHOUSE',
+      WAREHOUSE_VIEW_ROLES,
+    )
+    if (allowed !== 'ALL') {
+      if (allowed.length === 0) {
+        throw new HttpError(
+          403,
+          'Bạn không có quyền truy cập phân hệ tồn kho.',
+          'FORBIDDEN',
+        )
+      }
+      if (query.warehouse_id && !allowed.includes(query.warehouse_id)) {
+        throw new HttpError(
+          403,
+          'Bạn không có quyền xem tồn kho của kho này.',
+          'FORBIDDEN',
+        )
+      }
+    }
+    const { rows, total } = await store.list(
+      allowed === 'ALL' ? query : { ...query, allowed_warehouse_ids: allowed },
+    )
     res.json({
       data: rows,
       meta: { page: query.page, limit: query.limit, total },
@@ -57,6 +85,12 @@ export function inventoryController(store: InventoryStore) {
       const variantId = String(req.params.variantId)
       if (!ID_PATTERN.test(warehouseId) || !ID_PATTERN.test(variantId))
         throw notFound()
+      assertScopeAccess(
+        req.user!,
+        'WAREHOUSE',
+        warehouseId,
+        WAREHOUSE_VIEW_ROLES,
+      )
       const row = await store.get(warehouseId, variantId)
       if (!row) throw notFound()
       res.json({ data: row })
