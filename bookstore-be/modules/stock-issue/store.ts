@@ -1526,7 +1526,16 @@ export function createStockIssueStore(db: Database): StockIssueStore {
             const [updated] = await select<{ after: number; ver: string }>(
               `UPDATE ${S}.inventory
                SET quantity_on_hand = quantity_on_hand - :qty,
-                   stock_version = stock_version + 1,
+                   stock_version = GREATEST(
+                     stock_version,
+                     COALESCE(
+                       (SELECT MAX(m.stock_version)
+                        FROM ${S}.stock_movements m
+                        WHERE m.warehouse_id = inventory.warehouse_id
+                          AND m.variant_id = inventory.variant_id),
+                       0
+                     )
+                   ) + 1,
                    updated_at = NOW()
                WHERE id = :invId
                RETURNING quantity_on_hand AS after, stock_version::text AS ver`,
