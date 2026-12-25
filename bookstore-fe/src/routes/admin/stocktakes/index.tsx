@@ -11,7 +11,12 @@ import {
   SearchOutlined,
 } from '@ant-design/icons'
 import { formatDateTime } from '../../../lib/format'
-import { useCurrentUser } from '../../../modules/admin/current-user'
+import {
+  assignedWarehouseIds,
+  canOperateWarehouse,
+  permissions,
+  useCurrentUser,
+} from '../../../modules/admin/current-user'
 import { QueryErrorState } from '../../../modules/admin/states'
 import { AdjustmentStatusTag } from '../../../modules/stock-adjustment/components/adjustment-status-tag'
 import { stocktakeListQuery } from '../../../modules/stocktake/queries'
@@ -76,28 +81,75 @@ function StocktakeListPage() {
   const navigate = Route.useNavigate()
   const user = useCurrentUser()
 
+  const allowedWhIds = assignedWarehouseIds(user)
+  const lockedWarehouseId =
+    allowedWhIds !== 'ALL' && allowedWhIds.length === 1
+      ? allowedWhIds[0]
+      : undefined
+  const effectiveWarehouseId =
+    lockedWarehouseId ??
+    (search.warehouse_id &&
+    (allowedWhIds === 'ALL' ||
+      allowedWhIds.includes(search.warehouse_id.toString()))
+      ? search.warehouse_id.toString()
+      : undefined)
+
   const page = search.page ?? 1
   const limit = search.limit ?? DEFAULT_LIMIT
   const query = useQuery(
     stocktakeListQuery({
-      warehouse_id: search.warehouse_id?.toString(),
+      warehouse_id: effectiveWarehouseId,
       status: search.status,
       page,
       limit,
     }),
   )
   const warehouses = useQuery(warehouseListQuery({ page: 1, limit: 100 }))
+  const visibleWarehouses = (warehouses.data?.data ?? []).filter(
+    (w) => allowedWhIds === 'ALL' || allowedWhIds.includes(w.id),
+  )
+  const lockedFallbackOption =
+    lockedWarehouseId &&
+    !visibleWarehouses.some((w) => w.id === lockedWarehouseId)
+      ? (() => {
+          const a = (user.assignments ?? []).find(
+            (x) =>
+              x.scope_type === 'WAREHOUSE' && x.scope_id === lockedWarehouseId,
+          )
+          return [
+            {
+              value: lockedWarehouseId,
+              label: a?.scope_code
+                ? `${a.scope_code} – ${a.scope_name ?? a.scope_code}`
+                : `Kho #${lockedWarehouseId}`,
+            },
+          ]
+        })()
+      : []
   const warehouseOptions = [
-    { value: '', label: 'Tất cả kho' },
-    ...(warehouses.data?.data ?? []).map((w) => ({
+    ...(lockedWarehouseId
+      ? []
+      : [
+          {
+            value: '',
+            label:
+              allowedWhIds === 'ALL'
+                ? 'Tất cả kho'
+                : 'Tất cả kho được phân công',
+          },
+        ]),
+    ...visibleWarehouses.map((w) => ({
       value: w.id,
       label: `${w.code} – ${w.name}`,
     })),
+    ...lockedFallbackOption,
   ]
 
   const setFilter = (patch: Partial<StocktakeListSearch>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch, page: undefined }) })
-  const hasFilters = Boolean(search.warehouse_id || search.status)
+  const hasFilters = Boolean(
+    (!lockedWarehouseId && search.warehouse_id) || search.status,
+  )
   const resetFilters = () => navigate({ search: {} })
 
   if (query.isError && !query.data)
@@ -205,7 +257,10 @@ function StocktakeListPage() {
       align: 'right',
       width: 170,
       render: (_, st) => {
-        if (st.status === 'DRAFT')
+        if (
+          st.status === 'DRAFT' &&
+          canOperateWarehouse(user, st.warehouse_id)
+        )
           return (
             <div className="inline-flex items-center justify-end gap-1.5">
               <Link {...detail(st)} className={outline}>
@@ -213,7 +268,11 @@ function StocktakeListPage() {
               </Link>
             </div>
           )
-        if (st.status === 'PENDING_APPROVAL' && !isOwnStocktake(st, user.id))
+        if (
+          st.status === 'PENDING_APPROVAL' &&
+          permissions.approveStocktakes(user, st.warehouse_id) &&
+          !isOwnStocktake(st, user.id)
+        )
           return (
             <Link
               {...detail(st)}
@@ -248,8 +307,9 @@ function StocktakeListPage() {
                   className="w-full"
                   aria-label="Lọc theo kho kiểm kê"
                   options={warehouseOptions}
-                  loading={warehouses.isPending}
-                  value={search.warehouse_id?.toString() ?? ''}
+                  loading={warehouses.isPending && !lockedFallbackOption.length}
+                  value={effectiveWarehouseId ?? ''}
+                  disabled={Boolean(lockedWarehouseId)}
                   onChange={(v) =>
                     setFilter({ warehouse_id: v ? Number(v) : undefined })
                   }
@@ -333,6 +393,8 @@ function StocktakeListPage() {
 }
 
 function CreateButtons() {
+  const user = useCurrentUser()
+  if (!permissions.manageStocktakes(user)) return null
   return (
     <div className="flex flex-wrap gap-2">
       <Link to="/admin/stocktakes/new">

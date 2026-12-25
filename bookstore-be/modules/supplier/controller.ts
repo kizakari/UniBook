@@ -1,6 +1,11 @@
 import { Router, type Request } from 'express'
 import { HttpError } from '../../config/lib/errors.js'
 import { requireAuth } from '../auth/middleware.js'
+import {
+  assertRole,
+  WAREHOUSE_MANAGE_ROLES,
+  WAREHOUSE_VIEW_ROLES,
+} from '../auth/rbac.js'
 import { etagOf, parseIfMatch, supplierErrors } from './rules.js'
 import {
   changeSupplierStatusBody,
@@ -37,6 +42,11 @@ export function supplierController(store: SupplierStore) {
   router.use(requireAuth)
 
   router.get('/', async (req, res) => {
+    assertRole(
+      req.user!,
+      WAREHOUSE_VIEW_ROLES,
+      'Bạn không có quyền xem danh sách nhà cung cấp.',
+    )
     const query = listSupplierQuery.parse(req.query)
     const { rows, total } = await store.list(query)
     res.json({
@@ -46,6 +56,11 @@ export function supplierController(store: SupplierStore) {
   })
 
   router.get('/:supplierId', async (req, res) => {
+    assertRole(
+      req.user!,
+      WAREHOUSE_VIEW_ROLES,
+      'Bạn không có quyền xem thông tin nhà cung cấp.',
+    )
     const supplier = await store.get(supplierId(req))
     if (!supplier) throw supplierErrors.notFound()
     res.setHeader('ETag', etagOf(supplier))
@@ -53,6 +68,11 @@ export function supplierController(store: SupplierStore) {
   })
 
   router.post('/', async (req, res) => {
+    assertRole(
+      req.user!,
+      WAREHOUSE_MANAGE_ROLES,
+      'Chỉ Quản lý kho mới có quyền thêm nhà cung cấp.',
+    )
     const input = createSupplierBody.parse(req.body ?? {})
     const supplier = await store.create(input, actorId(req))
     res
@@ -63,6 +83,11 @@ export function supplierController(store: SupplierStore) {
   })
 
   router.patch('/:supplierId', async (req, res) => {
+    assertRole(
+      req.user!,
+      WAREHOUSE_MANAGE_ROLES,
+      'Chỉ Quản lý kho mới có quyền chỉnh sửa nhà cung cấp.',
+    )
     const id = supplierId(req)
     const token = ifMatch(req)
     const patch = updateSupplierBody.parse(req.body ?? {})
@@ -71,6 +96,11 @@ export function supplierController(store: SupplierStore) {
   })
 
   router.post('/:supplierId/status', async (req, res) => {
+    assertRole(
+      req.user!,
+      WAREHOUSE_MANAGE_ROLES,
+      'Chỉ Quản lý kho mới có quyền thay đổi trạng thái nhà cung cấp.',
+    )
     const id = supplierId(req)
     const token = ifMatch(req)
     const change = changeSupplierStatusBody.parse(req.body ?? {})

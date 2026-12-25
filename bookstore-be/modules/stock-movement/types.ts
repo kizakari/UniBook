@@ -32,6 +32,7 @@ export interface MovementView {
 
 export interface MovementListQuery {
   warehouse_id?: string
+  allowed_warehouse_ids?: string[]
   variant_id?: string
   sku?: string
   movement_type?: MovementType

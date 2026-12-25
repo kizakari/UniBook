@@ -2,6 +2,10 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Skeleton } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
+import {
+  canOperateWarehouse,
+  useCurrentUser,
+} from '../../../modules/admin/current-user'
 import { QueryErrorState } from '../../../modules/admin/states'
 import { StocktakeEditor } from '../../../modules/stocktake/components/stocktake-editor'
 import { StocktakeReview } from '../../../modules/stocktake/components/stocktake-review'
@@ -21,6 +25,7 @@ function StocktakeDetailPage() {
   const { stocktakeId } = Route.useParams()
   const { tab } = Route.useSearch()
   const navigate = Route.useNavigate()
+  const user = useCurrentUser()
   const query = useQuery(stocktakeDetailQuery(stocktakeId))
 
   if (query.isPending)
@@ -49,8 +54,9 @@ function StocktakeDetailPage() {
       </div>
     )
 
-  // Bản nháp: màn ghi nhận (WH-06). Đã gửi duyệt trở đi: màn đối chiếu (WH-07), chỉ xem.
-  return canEditStocktake(query.data.status) ? (
+  // Bản nháp của kho được phân công: màn ghi nhận (WH-06). Ngược lại: màn đối chiếu (WH-07), chỉ xem.
+  return canEditStocktake(query.data.status) &&
+    canOperateWarehouse(user, query.data.warehouse_id) ? (
     <StocktakeEditor doc={query.data} />
   ) : (
     <StocktakeReview

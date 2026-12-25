@@ -334,7 +334,7 @@ export function createStocktakeStore(db: Database): StocktakeStore {
   })
 
   return {
-    async list({ warehouse_id, status, page, limit }) {
+    async list({ warehouse_id, allowed_warehouse_ids, status, page, limit }) {
       const where: string[] = []
       const params: Record<string, unknown> = {
         limit,
@@ -343,6 +343,10 @@ export function createStocktakeStore(db: Database): StocktakeStore {
       if (warehouse_id) {
         where.push(`s.warehouse_id = :warehouseId`)
         params.warehouseId = warehouse_id
+      }
+      if (allowed_warehouse_ids?.length) {
+        where.push(`s.warehouse_id IN (:allowedWarehouseIds)`)
+        params.allowedWarehouseIds = allowed_warehouse_ids
       }
       if (status) {
         where.push(`s.status = :status`)

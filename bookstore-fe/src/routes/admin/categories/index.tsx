@@ -8,6 +8,10 @@ import {
   PlusOutlined,
   ReloadOutlined,
 } from '@ant-design/icons'
+import {
+  permissions,
+  useCurrentUser,
+} from '../../../modules/admin/current-user'
 import { QueryErrorState } from '../../../modules/admin/states'
 import {
   CATEGORY_DEFAULT_LIMIT,
@@ -29,6 +33,7 @@ import {
 } from '../../../modules/categories/utils'
 import { CategoryReactivateModal } from '../../../modules/categories/components/category-reactivate-modal'
 import { CategoryDeactivateModal } from '../../../modules/categories/components/category-deactivate-modal'
+import { CategoryDeleteModal } from '../../../modules/categories/components/category-delete-modal'
 import { CategoryTable } from '../../../modules/categories/components/category-table'
 import { CategoryFilter } from '../../../modules/categories/components/category-filter'
 import {
@@ -72,6 +77,8 @@ export const Route = createFileRoute('/admin/categories/')({
 
 function CategoryPage() {
   const search = Route.useSearch()
+  const user = useCurrentUser()
+  const canManage = permissions.manageProducts(user)
   const navigate = Route.useNavigate()
   const page = search.page ?? CATEGORY_DEFAULT_PAGE
   const limit = search.limit ?? CATEGORY_DEFAULT_LIMIT
@@ -83,6 +90,7 @@ function CategoryPage() {
   const [target, setTarget] = useState<CategoryFormTarget | null>(null)
   const [reactivateId, setReactivateId] = useState<string | null>(null)
   const [deactivateId, setDeactivateId] = useState<string | null>(null)
+  const [deleteId, setDeleteId] = useState<string | null>(null)
   const [expandedKeys, setExpandedKeys] = useState<Key[] | null>(null)
   const {
     data: categories,
@@ -117,6 +125,13 @@ function CategoryPage() {
     () => filterCategoryTree(categoryTree, filters),
     [categoryTree, filters],
   )
+  const parentIdsWithChildren = useMemo(() => {
+    const ids = new Set<string>()
+    for (const category of categories ?? []) {
+      if (category.parent_id) ids.add(category.parent_id)
+    }
+    return ids
+  }, [categories])
   const matchingCount = useMemo(
     () => countMatchingCategories(categories ?? [], filters),
     [categories, filters],
@@ -212,15 +227,17 @@ function CategoryPage() {
           >
             {isAllExpanded ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}
           </Button>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            disabled={!categories || isError || Boolean(treeError)}
-            onClick={() => setTarget({ mode: 'create', parentId: null })}
-            className="!h-9 !rounded-lg"
-          >
-            Thêm mới
-          </Button>
+          {canManage && (
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              disabled={!categories || isError || Boolean(treeError)}
+              onClick={() => setTarget({ mode: 'create', parentId: null })}
+              className="!h-9 !rounded-lg"
+            >
+              Thêm mới
+            </Button>
+          )}
         </div>
       </div>
 
@@ -285,14 +302,26 @@ function CategoryPage() {
             data={paginatedTree}
             filters={filters}
             loading={isPending || isFetching}
+            parentIdsWithChildren={parentIdsWithChildren}
             expandedRowKeys={expandedRowKeys}
             onExpandedRowsChange={setExpandedKeys}
-            onCreateChild={(row) =>
-              setTarget({ mode: 'create', parentId: row.id })
+            onCreateChild={
+              canManage
+                ? (row) => setTarget({ mode: 'create', parentId: row.id })
+                : undefined
             }
-            onEdit={(row) => setTarget({ mode: 'edit', id: row.id })}
-            onReactivate={(row) => setReactivateId(row.id)}
-            onDeactivate={(row) => setDeactivateId(row.id)}
+            onEdit={
+              canManage
+                ? (row) => setTarget({ mode: 'edit', id: row.id })
+                : undefined
+            }
+            onReactivate={
+              canManage ? (row) => setReactivateId(row.id) : undefined
+            }
+            onDeactivate={
+              canManage ? (row) => setDeactivateId(row.id) : undefined
+            }
+            onDelete={canManage ? (row) => setDeleteId(row.id) : undefined}
           />
           {!isPending && totalRootCategories > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -338,6 +367,17 @@ function CategoryPage() {
           key={deactivateId}
           categoryId={deactivateId}
           onClose={() => setDeactivateId(null)}
+          onRefresh={() => {
+            void refetch()
+          }}
+        />
+      )}
+
+      {deleteId && (
+        <CategoryDeleteModal
+          key={deleteId}
+          categoryId={deleteId}
+          onClose={() => setDeleteId(null)}
           onRefresh={() => {
             void refetch()
           }}

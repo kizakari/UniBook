@@ -4,6 +4,11 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { HttpError } from '../../config/lib/errors.js'
 import { requireAuth } from '../auth/middleware.js'
+import {
+  allowedScopeIds,
+  assertScopeAccess,
+  WAREHOUSE_VIEW_ROLES,
+} from '../auth/rbac.js'
 import type { MovementStore } from './store.js'
 import { MOVEMENT_TYPES } from './types.js'
 
@@ -54,7 +59,30 @@ export function movementController(store: MovementStore) {
 
   router.get('/', async (req, res) => {
     const query = listQuery.parse(req.query)
-    const { rows, total } = await store.list(query)
+    const allowed = allowedScopeIds(
+      req.user!,
+      'WAREHOUSE',
+      WAREHOUSE_VIEW_ROLES,
+    )
+    if (allowed !== 'ALL') {
+      if (allowed.length === 0) {
+        throw new HttpError(
+          403,
+          'Bạn không có quyền xem lịch sử biến động kho.',
+          'FORBIDDEN',
+        )
+      }
+      if (query.warehouse_id && !allowed.includes(query.warehouse_id)) {
+        throw new HttpError(
+          403,
+          'Bạn không có quyền xem biến động của kho này.',
+          'FORBIDDEN',
+        )
+      }
+    }
+    const { rows, total } = await store.list(
+      allowed === 'ALL' ? query : { ...query, allowed_warehouse_ids: allowed },
+    )
     res.json({
       data: rows,
       meta: { page: query.page, limit: query.limit, total },
@@ -66,6 +94,13 @@ export function movementController(store: MovementStore) {
     if (!ID_PATTERN.test(movementId)) throw notFound()
     const row = await store.get(movementId)
     if (!row) throw notFound()
+    assertScopeAccess(
+      req.user!,
+      'WAREHOUSE',
+      row.warehouse_id,
+      WAREHOUSE_VIEW_ROLES,
+      'Bạn không có quyền xem biến động của kho này.',
+    )
     res.json({ data: row })
   })
 

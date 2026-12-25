@@ -4,6 +4,7 @@ import type { Key } from 'react'
 
 import {
   CheckCircleOutlined,
+  DeleteOutlined,
   DownOutlined,
   EditOutlined,
   FolderAddOutlined,
@@ -26,12 +27,14 @@ interface CategoryTableProps {
   data: CategoryTreeNode[]
   filters?: CategoryFilters
   loading?: boolean
+  parentIdsWithChildren?: ReadonlySet<string>
   expandedRowKeys: Key[]
   onExpandedRowsChange: (keys: Key[]) => void
   onCreateChild?: (category: CategoryTreeNode) => void
   onEdit?: (category: CategoryTreeNode) => void
   onReactivate?: (category: CategoryTreeNode) => void
   onDeactivate?: (category: CategoryTreeNode) => void
+  onDelete?: (category: CategoryTreeNode) => void
 }
 
 // ========================================
@@ -42,12 +45,14 @@ export function CategoryTable({
   data,
   filters = {},
   loading = false,
+  parentIdsWithChildren,
   expandedRowKeys,
   onExpandedRowsChange,
   onCreateChild,
   onEdit,
   onReactivate,
   onDeactivate,
+  onDelete,
 }: CategoryTableProps) {
   const isFiltering = hasCategoryFilters(filters)
 
@@ -161,11 +166,14 @@ export function CategoryTable({
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 140,
+      width: 170,
       align: 'right',
       fixed: 'right',
       render: (_, record) => {
         const isActive = record.status === 'ACTIVE'
+        const hasAnyChildren =
+          Boolean(record.children?.length) ||
+          Boolean(parentIdsWithChildren?.has(record.id))
         return (
           <div className="flex items-center justify-end gap-1">
             {isActive && (
@@ -215,6 +223,19 @@ export function CategoryTable({
                   icon={<StopOutlined />}
                   disabled={!onDeactivate}
                   onClick={() => onDeactivate?.(record)}
+                  className="!h-8 !w-8 !rounded-lg"
+                />
+              </Tooltip>
+            )}
+            {onDelete && !isActive && !hasAnyChildren && (
+              <Tooltip title="Xóa danh mục rỗng">
+                <Button
+                  type="text"
+                  size="small"
+                  danger
+                  aria-label={`Xóa ${record.name}`}
+                  icon={<DeleteOutlined />}
+                  onClick={() => onDelete(record)}
                   className="!h-8 !w-8 !rounded-lg"
                 />
               </Tooltip>

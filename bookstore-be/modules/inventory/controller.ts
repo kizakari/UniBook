@@ -7,7 +7,7 @@ import { requireAuth } from '../auth/middleware.js'
 import {
   allowedScopeIds,
   assertScopeAccess,
-  WAREHOUSE_VIEW_ROLES,
+  INVENTORY_VIEW_ROLES,
 } from '../auth/rbac.js'
 import type { InventoryStore } from './store.js'
 
@@ -50,7 +50,7 @@ export function inventoryController(store: InventoryStore) {
     const allowed = allowedScopeIds(
       req.user!,
       'WAREHOUSE',
-      WAREHOUSE_VIEW_ROLES,
+      INVENTORY_VIEW_ROLES,
     )
     if (allowed !== 'ALL') {
       if (allowed.length === 0) {
@@ -89,7 +89,7 @@ export function inventoryController(store: InventoryStore) {
         req.user!,
         'WAREHOUSE',
         warehouseId,
-        WAREHOUSE_VIEW_ROLES,
+        INVENTORY_VIEW_ROLES,
       )
       const row = await store.get(warehouseId, variantId)
       if (!row) throw notFound()

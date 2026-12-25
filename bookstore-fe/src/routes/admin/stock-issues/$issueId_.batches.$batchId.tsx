@@ -28,6 +28,7 @@ import {
 import { isApiError } from '../../../lib/api/client'
 import { formatDate } from '../../../lib/format'
 import {
+  canOperateWarehouse,
   permissions,
   useCurrentUser,
 } from '../../../modules/admin/current-user'
@@ -138,7 +139,13 @@ function DiffBadge({
 function IssueBatchDetailView({ batch }: { batch: StockIssueBatchDetail }) {
   const { message } = App.useApp()
   const user = useCurrentUser()
-  const canManage = permissions.manageStockIssues(user)
+  const canManage =
+    permissions.manageStockIssues(user) &&
+    canOperateWarehouse(user, batch.issue.warehouse_id)
+  const canApprove = permissions.approveStockIssues(
+    user,
+    batch.issue.warehouse_id,
+  )
   const issueId = batch.issue.id
 
   const editableCounts =
@@ -190,7 +197,9 @@ function IssueBatchDetailView({ batch }: { batch: StockIssueBatchDetail }) {
     hasDiscrepancy &&
     !countsDirty
   const canReviewDiscrepancy =
-    canManage && batch.status === 'PENDING_REVIEW' && Boolean(batch.discrepancy)
+    canApprove &&
+    batch.status === 'PENDING_REVIEW' &&
+    Boolean(batch.discrepancy)
   const isSelfApprover =
     Boolean(batch.discrepancy) && batch.discrepancy?.submitted_by === user.id
   const canComplete =

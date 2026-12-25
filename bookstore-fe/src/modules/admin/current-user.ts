@@ -31,27 +31,27 @@ export function useCurrentUser(): CurrentUser {
 /** Bật phân quyền theo vai trò & phạm vi đa cấp (Unified Scoped RBAC). */
 export const ROLES_ENABLED = true
 
-function isGlobalAdmin(u: CurrentUser): boolean {
+function isUnassignedLegacy(u: CurrentUser): boolean {
   const list = u.assignments ?? []
-  if (list.length === 0) return !ROLES_ENABLED || u.roles.length === 0
-  return list.some(
-    (a) => a.role === 'SYSTEM_ADMIN' && a.scope_type === 'GLOBAL',
-  )
+  return !ROLES_ENABLED || (list.length === 0 && u.roles.length === 0)
 }
 
 const hasAnyRole = (u: CurrentUser, roles: Role[]) => {
-  if (!ROLES_ENABLED) return true
-  if (isGlobalAdmin(u)) return true
+  if (isUnassignedLegacy(u)) return true
+  const list = u.assignments ?? []
+  if (list.length > 0) {
+    return list.some((a) => roles.includes(a.role as Role))
+  }
   return u.roles.some((r) => roles.includes(r as Role))
 }
 
-/** Trả về 'ALL' nếu user có quyền toàn cục, hoặc danh sách scope_id được phân công cho scopeType. */
+/** Trả về 'ALL' nếu user có vai trò hợp lệ ở phạm vi GLOBAL, hoặc danh sách scope_id được phân công cho scopeType. */
 export function allowedScopeIds(
   u: CurrentUser,
   scopeType: ScopeType,
   roles?: Role[],
 ): 'ALL' | string[] {
-  if (!ROLES_ENABLED || isGlobalAdmin(u)) return 'ALL'
+  if (isUnassignedLegacy(u)) return 'ALL'
   const list = u.assignments ?? []
   const matches = (r: string) => !roles || roles.includes(r as Role)
   if (list.some((a) => a.scope_type === 'GLOBAL' && matches(a.role)))
@@ -65,9 +65,18 @@ export function allowedScopeIds(
   return [...ids]
 }
 
+/** Danh sách kho mà user được phép xem (Admin = ALL, QL kho & NV kho = kho được phân công). */
 export function assignedWarehouseIds(u: CurrentUser): 'ALL' | string[] {
   return allowedScopeIds(u, 'WAREHOUSE', [
     'SYSTEM_ADMIN',
+    'INVENTORY_MANAGER',
+    'WAREHOUSE_STAFF',
+  ])
+}
+
+/** Danh sách kho mà user được phép thao tác nghiệp vụ (chỉ QL kho & NV kho; Admin chỉ xem). */
+export function operableWarehouseIds(u: CurrentUser): 'ALL' | string[] {
+  return allowedScopeIds(u, 'WAREHOUSE', [
     'INVENTORY_MANAGER',
     'WAREHOUSE_STAFF',
   ])
@@ -85,7 +94,7 @@ export function canOperateWarehouse(
   u: CurrentUser,
   warehouseId: string,
 ): boolean {
-  const allowed = assignedWarehouseIds(u)
+  const allowed = operableWarehouseIds(u)
   return allowed === 'ALL' || allowed.includes(String(warehouseId))
 }
 
@@ -93,35 +102,66 @@ export function canApproveWarehouse(
   u: CurrentUser,
   warehouseId: string,
 ): boolean {
-  const allowed = allowedScopeIds(u, 'WAREHOUSE', [
-    'SYSTEM_ADMIN',
-    'INVENTORY_MANAGER',
-  ])
+  const allowed = allowedScopeIds(u, 'WAREHOUSE', ['INVENTORY_MANAGER'])
   return allowed === 'ALL' || allowed.includes(String(warehouseId))
 }
 
-/** Ma trận phân quyền SRS §2.3.2. Server vẫn kiểm tra lại; đây chỉ để ẩn/hiện nút & khóa phạm vi UI. */
+/** Ma trận phân quyền (Bảng 8). Server cưỡng chế tuyệt đối; đây chỉ để ẩn/hiện nút & khóa phạm vi UI. */
 export const permissions = {
+  // 1. Phân hệ Quản lý kho
   viewWarehouses: (u: CurrentUser) =>
     hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
-  manageWarehouses: (u: CurrentUser) =>
-    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER']),
+  manageWarehouses: (u: CurrentUser) => hasAnyRole(u, ['INVENTORY_MANAGER']),
+  manageWarehouse: (u: CurrentUser, warehouseId: string) =>
+    canApproveWarehouse(u, warehouseId),
+  viewInventory: (u: CurrentUser) =>
+    hasAnyRole(u, [
+      'SYSTEM_ADMIN',
+      'INVENTORY_MANAGER',
+      'WAREHOUSE_STAFF',
+      'PRODUCT_MANAGER',
+    ]),
+  viewStockMovements: (u: CurrentUser) =>
+    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  viewStocktakes: (u: CurrentUser) =>
+    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  manageStocktakes: (u: CurrentUser) =>
+    hasAnyRole(u, ['INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  approveStocktakes: (u: CurrentUser, warehouseId: string) =>
+    canApproveWarehouse(u, warehouseId),
+  viewStockAdjustments: (u: CurrentUser) =>
+    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  manageStockAdjustments: (u: CurrentUser) =>
+    hasAnyRole(u, ['INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  approveStockAdjustments: (u: CurrentUser, warehouseId: string) =>
+    canApproveWarehouse(u, warehouseId),
+
+  // 2. Phân hệ Quản lý nhập kho & xuất kho
   viewSuppliers: (u: CurrentUser) =>
     hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
-  manageSuppliers: (u: CurrentUser) =>
-    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER']),
+  manageSuppliers: (u: CurrentUser) => hasAnyRole(u, ['INVENTORY_MANAGER']),
   viewStockReceipts: (u: CurrentUser) =>
     hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
   manageStockReceipts: (u: CurrentUser) =>
-    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+    hasAnyRole(u, ['INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
   approveStockReceipts: (u: CurrentUser, warehouseId: string) =>
     canApproveWarehouse(u, warehouseId),
   viewStockIssues: (u: CurrentUser) =>
     hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
   manageStockIssues: (u: CurrentUser) =>
-    hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+    hasAnyRole(u, ['INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
   approveStockIssues: (u: CurrentUser, warehouseId: string) =>
     canApproveWarehouse(u, warehouseId),
+
+  // 3. Phân hệ Quản lý sản phẩm
+  viewProducts: (u: CurrentUser) =>
+    hasAnyRole(u, [
+      'SYSTEM_ADMIN',
+      'INVENTORY_MANAGER',
+      'WAREHOUSE_STAFF',
+      'PRODUCT_MANAGER',
+    ]),
+  manageProducts: (u: CurrentUser) => hasAnyRole(u, ['PRODUCT_MANAGER']),
 }
 
 export function roleSummary(u: CurrentUser) {

@@ -26,6 +26,11 @@ import {
 } from '@ant-design/icons'
 import { isApiError, isStaleError } from '../../../lib/api/client'
 import { formatDateTime } from '../../../lib/format'
+import {
+  defaultWarehouseId,
+  operableWarehouseIds,
+  useCurrentUser,
+} from '../../admin/current-user'
 import { CoverPlaceholder } from '../../inventory/components/stock-level-tag'
 import { formatLabel, type InventoryView } from '../../inventory/types'
 import {
@@ -112,14 +117,23 @@ export function StocktakeEditor({
   const { message } = App.useApp()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
+  const user = useCurrentUser()
   const creating = doc === null
+  const allowedWhIds = operableWarehouseIds(user)
+  const warehouseLocked = allowedWhIds !== 'ALL' && allowedWhIds.length === 1
+  const defaultWhId = defaultWarehouseId(user) ?? ''
 
   const initial = useMemo<Draft>(
     () =>
       doc
         ? fromDoc(doc)
-        : { warehouse_id: '', scope: initialScope, note: '', rows: [] },
-    [doc, initialScope],
+        : {
+            warehouse_id: defaultWhId,
+            scope: initialScope,
+            note: '',
+            rows: [],
+          },
+    [doc, initialScope, defaultWhId],
   )
   const [draft, setDraft] = useState<Draft>(initial)
   // Đang lưu nhiều bước: không để bản trung gian từ server ghi đè số đang nhập.
@@ -136,7 +150,12 @@ export function StocktakeEditor({
 
   const warehouses = useQuery(warehouseListQuery({ page: 1, limit: 100 }))
   const warehouseOptions = (warehouses.data?.data ?? [])
-    .filter((w) => w.status === 'ACTIVE' || w.id === doc?.warehouse_id)
+    .filter(
+      (w) =>
+        (w.status === 'ACTIVE' &&
+          (allowedWhIds === 'ALL' || allowedWhIds.includes(w.id))) ||
+        w.id === doc?.warehouse_id,
+    )
     .map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))
   const warehouseLabel = doc
     ? `${doc.warehouse_code} – ${doc.warehouse_name}`
@@ -706,7 +725,7 @@ export function StocktakeEditor({
               options={warehouseOptions}
               loading={warehouses.isPending}
               value={draft.warehouse_id || undefined}
-              disabled={!creating}
+              disabled={!creating || warehouseLocked}
               showSearch
               optionFilterProp="label"
               onChange={(v: string) => {

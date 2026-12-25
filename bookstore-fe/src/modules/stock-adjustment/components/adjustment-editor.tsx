@@ -36,7 +36,13 @@ import {
 } from '@ant-design/icons'
 import { isApiError, isStaleError } from '../../../lib/api/client'
 import { formatDateTime } from '../../../lib/format'
-import { useCurrentUser } from '../../admin/current-user'
+import {
+  canOperateWarehouse,
+  defaultWarehouseId,
+  operableWarehouseIds,
+  permissions,
+  useCurrentUser,
+} from '../../admin/current-user'
 import { CoverPlaceholder } from '../../inventory/components/stock-level-tag'
 import { formatLabel, type InventoryView } from '../../inventory/types'
 import {
@@ -168,16 +174,30 @@ export function AdjustmentEditor({
   const user = useCurrentUser()
 
   const creating = doc === null
-  const editable = creating || canEdit(doc.status)
+  const canOperate = creating
+    ? permissions.manageStockAdjustments(user)
+    : canOperateWarehouse(user, doc.warehouse_id)
+  const canApprove = doc
+    ? permissions.approveStockAdjustments(user, doc.warehouse_id)
+    : false
+  const editable = (creating || canEdit(doc.status)) && canOperate
   const own = doc ? isOwnAdjustment(doc, user.id) : false
+
+  const allowedWhIds = operableWarehouseIds(user)
+  const warehouseLocked = allowedWhIds !== 'ALL' && allowedWhIds.length === 1
+  const defaultWhId = defaultWarehouseId(user) ?? ''
 
   // Lập từ kiểm kê: kho và số điều chỉnh theo phiếu kiểm kê, chỉ được bỏ bớt dòng.
   const linked = Boolean(source || doc?.stocktake_id)
   const stocktakeCode = source?.stocktake_code ?? doc?.stocktake_code ?? null
-  const initial = useMemo(
-    () => (doc === null && source ? fromStocktake(source) : fromDoc(doc)),
-    [doc, source],
-  )
+  const initial = useMemo(() => {
+    if (doc === null && source) return fromStocktake(source)
+    const base = fromDoc(doc)
+    if (doc === null && !base.warehouse_id && defaultWhId) {
+      return { ...base, warehouse_id: defaultWhId }
+    }
+    return base
+  }, [doc, source, defaultWhId])
   const [draft, setDraft] = useState<Draft>(initial)
   // Bản mới từ server (sau khi lưu hoặc tải lại) thay cho bản đang sửa.
   useEffect(() => setDraft(initial), [initial])
@@ -190,7 +210,13 @@ export function AdjustmentEditor({
 
   const warehouses = useQuery(warehouseListQuery({ page: 1, limit: 100 }))
   const warehouseOptions = (warehouses.data?.data ?? [])
-    .filter((w) => w.status === 'ACTIVE' || w.id === doc?.warehouse_id)
+    .filter(
+      (w) =>
+        (w.status === 'ACTIVE' &&
+          (allowedWhIds === 'ALL' || allowedWhIds.includes(w.id))) ||
+        w.id === doc?.warehouse_id ||
+        w.id === source?.warehouse_id,
+    )
     .map((w) => ({ value: w.id, label: `${w.code} – ${w.name}` }))
   const warehouseLabel = doc
     ? `${doc.warehouse_code} – ${doc.warehouse_name}`
@@ -508,7 +534,7 @@ export function AdjustmentEditor({
         </Button>
       </>
     )
-  else if (canReview(doc.status))
+  else if (canReview(doc.status) && canApprove)
     actions = own ? (
       <Tooltip title="Người lập hoặc người gửi duyệt không được tự duyệt đề xuất.">
         <Button disabled icon={<CheckOutlined />}>
@@ -530,7 +556,7 @@ export function AdjustmentEditor({
         </Button>
       </>
     )
-  else if (canCancel(doc.status))
+  else if (canCancel(doc.status) && canOperate)
     actions = (
       <Button danger icon={<CloseCircleOutlined />} onClick={openCancel}>
         Hủy đề xuất
@@ -549,6 +575,7 @@ export function AdjustmentEditor({
         stocktakeId={source?.id ?? doc?.stocktake_id ?? null}
         warehouseOptions={warehouseOptions}
         warehousesLoading={warehouses.isPending}
+        warehouseLocked={warehouseLocked}
         onChange={(p) => {
           // Đổi kho: số tồn của dòng đã chọn không còn đúng nên xóa danh sách SKU.
           if (p.warehouse_id !== undefined && draft.rows.length) {
@@ -774,6 +801,7 @@ function GeneralCard({
   stocktakeId,
   warehouseOptions,
   warehousesLoading,
+  warehouseLocked,
   onChange,
 }: {
   doc: AdjustmentDetail | null
@@ -785,6 +813,7 @@ function GeneralCard({
   stocktakeId: string | null
   warehouseOptions: { value: string; label: string }[]
   warehousesLoading: boolean
+  warehouseLocked: boolean
   onChange: (p: Partial<Draft>) => void
 }) {
   const reviewInfo = !doc
@@ -827,7 +856,7 @@ function GeneralCard({
             options={warehouseOptions}
             loading={warehousesLoading}
             value={draft.warehouse_id || undefined}
-            disabled={!creating || linked}
+            disabled={!creating || linked || warehouseLocked}
             onChange={(v: string) => onChange({ warehouse_id: v })}
             showSearch
             optionFilterProp="label"

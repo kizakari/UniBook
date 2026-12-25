@@ -124,6 +124,16 @@ describe('POST /suppliers', () => {
     ])
   })
 
+  it('auto-generates sequential NCC-NNN codes when code is omitted', async () => {
+    const first = await post(BASE, { name: 'NXB Trẻ' })
+    expect(first.status).toBe(201)
+    expect(first.body.data.code).toBe('NCC-001')
+
+    const second = await post(BASE, { name: 'NXB Kim Đồng' })
+    expect(second.status).toBe(201)
+    expect(second.body.data.code).toBe('NCC-002')
+  })
+
   it('rejects a duplicate code regardless of case', async () => {
     await createSample()
     const res = await post(BASE, { ...sample, code: 'NCC-001' })

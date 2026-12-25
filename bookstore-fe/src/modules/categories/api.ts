@@ -56,6 +56,8 @@ export interface CategoryApi {
     input: CategoryDeactivateInput,
     ifMatch: string,
   ): Promise<CategoryDetail>
+
+  remove(id: string, ifMatch: string): Promise<void>
 }
 
 // ========================================
@@ -216,5 +218,18 @@ export const categoryApi: CategoryApi = {
       data: response.data.data,
       etag: extractETag(response.headers.etag),
     }
+  },
+
+  // ----------------------------------------
+  // Delete empty leaf category
+  // DELETE /api/v1/categories/:category_id
+  // ----------------------------------------
+
+  async remove(id, ifMatch) {
+    await http.delete(categoryEndpoint(id), {
+      headers: {
+        'If-Match': ifMatch,
+      },
+    })
   },
 }

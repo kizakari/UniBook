@@ -10,6 +10,10 @@ import {
   SearchOutlined,
 } from '@ant-design/icons'
 import { formatDateTime } from '../../../lib/format'
+import {
+  allowedScopeIds,
+  useCurrentUser,
+} from '../../../modules/admin/current-user'
 import { QueryErrorState } from '../../../modules/admin/states'
 import {
   availableClass,
@@ -88,13 +92,32 @@ const qty = (n: number) => n.toLocaleString('vi-VN')
 function InventoryListPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
+  const user = useCurrentUser()
+
+  const allowedWhIds = allowedScopeIds(user, 'WAREHOUSE', [
+    'SYSTEM_ADMIN',
+    'INVENTORY_MANAGER',
+    'WAREHOUSE_STAFF',
+    'PRODUCT_MANAGER',
+  ])
+  const lockedWarehouseId =
+    allowedWhIds !== 'ALL' && allowedWhIds.length === 1
+      ? allowedWhIds[0]
+      : undefined
+  const effectiveWarehouseId =
+    lockedWarehouseId ??
+    (search.warehouse_id &&
+    (allowedWhIds === 'ALL' ||
+      allowedWhIds.includes(search.warehouse_id.toString()))
+      ? search.warehouse_id.toString()
+      : undefined)
 
   const page = search.page ?? 1
   const limit = search.limit ?? DEFAULT_LIMIT
   const query = useQuery(
     inventoryListQuery({
       keyword: search.keyword,
-      warehouse_id: search.warehouse_id?.toString(),
+      warehouse_id: effectiveWarehouseId,
       format: search.format,
       low_stock: search.level ? search.level === 'low' : undefined,
       page,
@@ -103,12 +126,44 @@ function InventoryListPage() {
   )
   // Danh sách kho cho bộ lọc (API-026 tối đa 100 dòng/trang, đủ cho số kho hiện có).
   const warehouses = useQuery(warehouseListQuery({ page: 1, limit: 100 }))
+  const visibleWarehouses = (warehouses.data?.data ?? []).filter(
+    (w) => allowedWhIds === 'ALL' || allowedWhIds.includes(w.id),
+  )
+  const lockedFallbackOption =
+    lockedWarehouseId &&
+    !visibleWarehouses.some((w) => w.id === lockedWarehouseId)
+      ? (() => {
+          const a = (user.assignments ?? []).find(
+            (x) =>
+              x.scope_type === 'WAREHOUSE' && x.scope_id === lockedWarehouseId,
+          )
+          return [
+            {
+              value: lockedWarehouseId,
+              label: a?.scope_code
+                ? `${a.scope_code} – ${a.scope_name ?? a.scope_code}`
+                : `Kho #${lockedWarehouseId}`,
+            },
+          ]
+        })()
+      : []
   const warehouseOptions = [
-    { value: '', label: 'Tất cả kho' },
-    ...(warehouses.data?.data ?? []).map((w) => ({
+    ...(lockedWarehouseId
+      ? []
+      : [
+          {
+            value: '',
+            label:
+              allowedWhIds === 'ALL'
+                ? 'Tất cả kho'
+                : 'Tất cả kho được phân công',
+          },
+        ]),
+    ...visibleWarehouses.map((w) => ({
       value: w.id,
       label: `${w.code} – ${w.name}`,
     })),
+    ...lockedFallbackOption,
   ]
 
   // Ô tìm kiếm gõ tới đâu lọc tới đó, nhưng chỉ cập nhật URL sau 300 ms.
@@ -132,7 +187,10 @@ function InventoryListPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch, page: undefined }) })
 
   const hasFilters = Boolean(
-    search.keyword || search.warehouse_id || search.format || search.level,
+    search.keyword ||
+      (!lockedWarehouseId && search.warehouse_id) ||
+      search.format ||
+      search.level,
   )
   const resetFilters = () => {
     setKeyword('')
@@ -321,8 +379,9 @@ function InventoryListPage() {
                 className="w-full"
                 aria-label="Lọc theo kho lưu trữ"
                 options={warehouseOptions}
-                loading={warehouses.isPending}
-                value={search.warehouse_id?.toString() ?? ''}
+                loading={warehouses.isPending && !lockedFallbackOption.length}
+                value={effectiveWarehouseId ?? ''}
+                disabled={Boolean(lockedWarehouseId)}
                 onChange={(v) =>
                   setFilter({ warehouse_id: v ? Number(v) : undefined })
                 }

@@ -28,6 +28,7 @@ import {
 import { isApiError } from '../../../lib/api/client'
 import { formatDate } from '../../../lib/format'
 import {
+  canOperateWarehouse,
   permissions,
   useCurrentUser,
 } from '../../../modules/admin/current-user'
@@ -140,7 +141,13 @@ function DiffBadge({
 function BatchDetailView({ batch }: { batch: StockReceiptBatchDetail }) {
   const { message } = App.useApp()
   const user = useCurrentUser()
-  const canManage = permissions.manageStockReceipts(user)
+  const canManage =
+    permissions.manageStockReceipts(user) &&
+    canOperateWarehouse(user, batch.receipt.warehouse_id)
+  const canApprove = permissions.approveStockReceipts(
+    user,
+    batch.receipt.warehouse_id,
+  )
   const receiptId = batch.receipt.id
 
   const receiptReady =
@@ -201,7 +208,7 @@ function BatchDetailView({ batch }: { batch: StockReceiptBatchDetail }) {
     hasDiscrepancy &&
     !countsDirty
   const canReviewDiscrepancy =
-    canManage &&
+    canApprove &&
     receiptReady &&
     batch.status === 'PENDING_REVIEW' &&
     Boolean(batch.discrepancy)

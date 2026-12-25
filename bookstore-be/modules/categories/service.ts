@@ -47,6 +47,8 @@ export interface CategoriesService {
     input: DeactivateCategoryInput,
     ifMatch?: string,
   ): Promise<CategoryResponse>
+
+  remove(id: string, ifMatch?: string): Promise<void>
 }
 
 // ========================================
@@ -420,6 +422,45 @@ export function createCategoriesService(
         return {
           data: mapCategoryToDto(deactivatedCategory),
         }
+      })
+    },
+
+    // ========================================
+    // 12. Delete empty leaf category
+    // ========================================
+
+    async remove(id, ifMatch) {
+      return executeTransaction(async (transaction) => {
+        const category = await requireCategory(id, transaction)
+
+        validateCategoryVersion(category, ifMatch)
+
+        if (category.status !== 'INACTIVE') {
+          throw new HttpError(
+            409,
+            'Chỉ có thể xóa danh mục đã ngừng sử dụng. Vui lòng ngừng sử dụng danh mục trước.',
+          )
+        }
+
+        const hasChildren = await model.hasChildren(id, transaction)
+
+        if (hasChildren) {
+          throw new HttpError(
+            409,
+            'Không thể xóa danh mục đang có danh mục con. Vui lòng xóa danh mục con trước hoặc sử dụng chức năng Ngừng sử dụng.',
+          )
+        }
+
+        const productCount = await model.countProducts(id, transaction)
+
+        if (productCount > 0) {
+          throw new HttpError(
+            409,
+            `Không thể xóa danh mục đang có ${productCount} ấn phẩm liên kết. Vui lòng sử dụng chức năng Ngừng sử dụng.`,
+          )
+        }
+
+        await model.remove(category, transaction)
       })
     },
   }

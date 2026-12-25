@@ -120,6 +120,28 @@ export function createSupplierStore(db: Database): SupplierStore {
     )
   }
 
+  async function nextSupplierCode(t: Transaction): Promise<string> {
+    await db.sequelize.query(
+      `SELECT pg_advisory_xact_lock(hashtext('unibook_supplier_code'))`,
+      { transaction: t },
+    )
+    const [row] = await select<{ max_seq: number }>(
+      `SELECT COALESCE(MAX(
+         CASE
+           WHEN code ~ '^NCC-[0-9]+$'
+           THEN substring(code FROM '[0-9]+$')::int
+           ELSE 0
+         END
+       ), 0) AS max_seq
+       FROM ${S}.suppliers
+       WHERE code LIKE 'NCC-%'`,
+      {},
+      t,
+    )
+    const next = Number(row?.max_seq ?? 0) + 1
+    return `NCC-${String(next).padStart(3, '0')}`
+  }
+
   return {
     async list({ keyword, status, page, limit }) {
       const where: string[] = []
@@ -172,12 +194,13 @@ export function createSupplierStore(db: Database): SupplierStore {
     async create(input, actorId) {
       try {
         return await db.sequelize.transaction(async (t) => {
+          const code = input.code ?? (await nextSupplierCode(t))
           const [created] = await select<Supplier>(
             `INSERT INTO ${S}.suppliers
                (code, name, tax_code, contact_name, phone, email, address, description)
              VALUES (:code, :name, :tax_code, :contact_name, :phone, :email, :address, :description)
              RETURNING ${COLUMNS}`,
-            { ...input },
+            { ...input, code },
             t,
           )
           if (!created) throw new Error('Supplier insert returned no row.')
@@ -186,7 +209,7 @@ export function createSupplierStore(db: Database): SupplierStore {
             id: created.id,
             action: 'CREATE',
             oldValues: null,
-            newValues: input,
+            newValues: { ...input, code },
           })
           return created
         })

@@ -62,6 +62,10 @@ export interface CategoriesModel {
     transaction: Transaction,
   ): Promise<CategoryModel>
 
+  remove(category: CategoryModel, transaction: Transaction): Promise<void>
+
+  hasChildren(id: string, transaction: Transaction): Promise<boolean>
+
   hasActiveChildren(id: string, transaction: Transaction): Promise<boolean>
 
   countProducts(id: string, transaction?: Transaction): Promise<number>
@@ -222,6 +226,30 @@ export function createCategoriesModel(db: Database): CategoriesModel {
       )
 
       return category.reload({ transaction })
+    },
+
+    // ----------------------------------------
+    // Delete empty leaf category
+    // ----------------------------------------
+
+    async remove(category, transaction) {
+      await category.destroy({ transaction })
+    },
+
+    // ----------------------------------------
+    // Check any direct child categories
+    // ----------------------------------------
+
+    async hasChildren(id, transaction) {
+      const child = await db.Category.findOne({
+        attributes: ['id'],
+        where: {
+          parentId: id,
+        },
+        transaction,
+      })
+
+      return child !== null
     },
 
     // ----------------------------------------

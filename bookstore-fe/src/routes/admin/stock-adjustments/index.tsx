@@ -8,7 +8,12 @@ import {
   SlidersOutlined,
 } from '@ant-design/icons'
 import { formatDateTime } from '../../../lib/format'
-import { useCurrentUser } from '../../../modules/admin/current-user'
+import {
+  assignedWarehouseIds,
+  canOperateWarehouse,
+  permissions,
+  useCurrentUser,
+} from '../../../modules/admin/current-user'
 import { QueryErrorState } from '../../../modules/admin/states'
 import { AdjustmentStatusTag } from '../../../modules/stock-adjustment/components/adjustment-status-tag'
 import { adjustmentListQuery } from '../../../modules/stock-adjustment/queries'
@@ -71,28 +76,75 @@ function AdjustmentListPage() {
   const navigate = Route.useNavigate()
   const user = useCurrentUser()
 
+  const allowedWhIds = assignedWarehouseIds(user)
+  const lockedWarehouseId =
+    allowedWhIds !== 'ALL' && allowedWhIds.length === 1
+      ? allowedWhIds[0]
+      : undefined
+  const effectiveWarehouseId =
+    lockedWarehouseId ??
+    (search.warehouse_id &&
+    (allowedWhIds === 'ALL' ||
+      allowedWhIds.includes(search.warehouse_id.toString()))
+      ? search.warehouse_id.toString()
+      : undefined)
+
   const page = search.page ?? 1
   const limit = search.limit ?? DEFAULT_LIMIT
   const query = useQuery(
     adjustmentListQuery({
-      warehouse_id: search.warehouse_id?.toString(),
+      warehouse_id: effectiveWarehouseId,
       status: search.status,
       page,
       limit,
     }),
   )
   const warehouses = useQuery(warehouseListQuery({ page: 1, limit: 100 }))
+  const visibleWarehouses = (warehouses.data?.data ?? []).filter(
+    (w) => allowedWhIds === 'ALL' || allowedWhIds.includes(w.id),
+  )
+  const lockedFallbackOption =
+    lockedWarehouseId &&
+    !visibleWarehouses.some((w) => w.id === lockedWarehouseId)
+      ? (() => {
+          const a = (user.assignments ?? []).find(
+            (x) =>
+              x.scope_type === 'WAREHOUSE' && x.scope_id === lockedWarehouseId,
+          )
+          return [
+            {
+              value: lockedWarehouseId,
+              label: a?.scope_code
+                ? `${a.scope_code} – ${a.scope_name ?? a.scope_code}`
+                : `Kho #${lockedWarehouseId}`,
+            },
+          ]
+        })()
+      : []
   const warehouseOptions = [
-    { value: '', label: 'Tất cả kho' },
-    ...(warehouses.data?.data ?? []).map((w) => ({
+    ...(lockedWarehouseId
+      ? []
+      : [
+          {
+            value: '',
+            label:
+              allowedWhIds === 'ALL'
+                ? 'Tất cả kho'
+                : 'Tất cả kho được phân công',
+          },
+        ]),
+    ...visibleWarehouses.map((w) => ({
       value: w.id,
       label: `${w.code} – ${w.name}`,
     })),
+    ...lockedFallbackOption,
   ]
 
   const setFilter = (patch: Partial<AdjustmentListSearch>) =>
     navigate({ search: (prev) => ({ ...prev, ...patch, page: undefined }) })
-  const hasFilters = Boolean(search.warehouse_id || search.status)
+  const hasFilters = Boolean(
+    (!lockedWarehouseId && search.warehouse_id) || search.status,
+  )
   const resetFilters = () => navigate({ search: {} })
 
   if (query.isError && !query.data)
@@ -207,22 +259,25 @@ function AdjustmentListPage() {
               Xem chi tiết
             </Link>
           )}
-          {a.status === 'DRAFT' && (
-            <Link
-              {...detail(a)}
-              className={`${actionClass} bg-[#006A63] font-semibold text-white hover:bg-[#005550] hover:text-white`}
-            >
-              Chỉnh sửa
-            </Link>
-          )}
-          {a.status === 'PENDING_APPROVAL' && !isOwnAdjustment(a, user.id) && (
-            <Link
-              {...detail(a)}
-              className={`${actionClass} bg-[#1E293B] font-semibold text-white hover:bg-[#0F172A] hover:text-white`}
-            >
-              Xét duyệt
-            </Link>
-          )}
+          {a.status === 'DRAFT' &&
+            canOperateWarehouse(user, a.warehouse_id) && (
+              <Link
+                {...detail(a)}
+                className={`${actionClass} bg-[#006A63] font-semibold text-white hover:bg-[#005550] hover:text-white`}
+              >
+                Chỉnh sửa
+              </Link>
+            )}
+          {a.status === 'PENDING_APPROVAL' &&
+            permissions.approveStockAdjustments(user, a.warehouse_id) &&
+            !isOwnAdjustment(a, user.id) && (
+              <Link
+                {...detail(a)}
+                className={`${actionClass} bg-[#1E293B] font-semibold text-white hover:bg-[#0F172A] hover:text-white`}
+              >
+                Xét duyệt
+              </Link>
+            )}
         </div>
       ),
     },
@@ -245,8 +300,9 @@ function AdjustmentListPage() {
                   className="w-full"
                   aria-label="Lọc theo kho điều chỉnh"
                   options={warehouseOptions}
-                  loading={warehouses.isPending}
-                  value={search.warehouse_id?.toString() ?? ''}
+                  loading={warehouses.isPending && !lockedFallbackOption.length}
+                  value={effectiveWarehouseId ?? ''}
+                  disabled={Boolean(lockedWarehouseId)}
                   onChange={(v) =>
                     setFilter({ warehouse_id: v ? Number(v) : undefined })
                   }
@@ -332,6 +388,7 @@ function AdjustmentListPage() {
 }
 
 function PageHeader() {
+  const user = useCurrentUser()
   return (
     <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
       <div>
@@ -342,11 +399,13 @@ function PageHeader() {
           Theo dõi và quản lý các đề xuất tăng, giảm số lượng tồn kho.
         </p>
       </div>
-      <Link to="/admin/stock-adjustments/new">
-        <Button type="primary" size="large" icon={<PlusOutlined />}>
-          Tạo đề xuất điều chỉnh
-        </Button>
-      </Link>
+      {permissions.manageStockAdjustments(user) && (
+        <Link to="/admin/stock-adjustments/new">
+          <Button type="primary" size="large" icon={<PlusOutlined />}>
+            Tạo đề xuất điều chỉnh
+          </Button>
+        </Link>
+      )}
     </div>
   )
 }
@@ -358,6 +417,7 @@ function EmptyState({
   filtered: boolean
   onReset: () => void
 }) {
+  const user = useCurrentUser()
   return filtered ? (
     <div className="py-8 text-center">
       <SearchOutlined className="text-4xl text-slate-300" />
@@ -380,11 +440,13 @@ function EmptyState({
       <p className="mt-1 text-xs text-[#475569]">
         Tạo đề xuất điều chỉnh mới để bắt đầu.
       </p>
-      <Link to="/admin/stock-adjustments/new">
-        <Button className="mt-4" type="primary" icon={<PlusOutlined />}>
-          Tạo đề xuất điều chỉnh
-        </Button>
-      </Link>
+      {permissions.manageStockAdjustments(user) && (
+        <Link to="/admin/stock-adjustments/new">
+          <Button className="mt-4" type="primary" icon={<PlusOutlined />}>
+            Tạo đề xuất điều chỉnh
+          </Button>
+        </Link>
+      )}
     </div>
   )
 }

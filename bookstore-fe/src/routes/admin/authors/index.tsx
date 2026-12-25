@@ -10,6 +10,10 @@ import {
   UserAddOutlined,
 } from '@ant-design/icons'
 import { formatDate, formatDateTime } from '../../../lib/format'
+import {
+  permissions,
+  useCurrentUser,
+} from '../../../modules/admin/current-user'
 import { QueryErrorState } from '../../../modules/admin/states'
 import type { Author } from '../../../modules/authors/api'
 import { authorsQuery } from '../../../modules/authors/queries'
@@ -38,6 +42,8 @@ export const Route = createFileRoute('/admin/authors/')({
 })
 
 function AuthorPage() {
+  const user = useCurrentUser()
+  const canManage = permissions.manageProducts(user)
   const { keyword = '', page = 1, limit = 20 } = Route.useSearch()
   const navigate = Route.useNavigate()
   const [text, setText] = useState(keyword)
@@ -97,13 +103,15 @@ function AuthorPage() {
             Quản lý hồ sơ, tiểu sử và các ấn phẩm liên quan đến từng tác giả.
           </p>
         </div>
-        <Button
-          type="primary"
-          icon={<UserAddOutlined />}
-          onClick={() => setForm({ id: null })}
-        >
-          Thêm mới
-        </Button>
+        {canManage && (
+          <Button
+            type="primary"
+            icon={<UserAddOutlined />}
+            onClick={() => setForm({ id: null })}
+          >
+            Thêm mới
+          </Button>
+        )}
       </header>
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-sm">
         <Input

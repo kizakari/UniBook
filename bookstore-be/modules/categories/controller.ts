@@ -1,5 +1,10 @@
 import { Router } from 'express'
 import type { Response } from 'express'
+import {
+  assertRole,
+  PRODUCT_MANAGE_ROLES,
+  PRODUCT_VIEW_ROLES,
+} from '../auth/rbac.js'
 
 import { generateCategoryETag } from './service.js'
 import type { CategoriesService } from './service.js'
@@ -45,6 +50,12 @@ export function categoriesController(service: CategoriesService) {
   // ========================================
 
   router.get('/', async (req, res) => {
+    if (req.user)
+      assertRole(
+        req.user,
+        PRODUCT_VIEW_ROLES,
+        'Bạn không có quyền xem danh mục sản phẩm.',
+      )
     const query = listCategoriesQuerySchema.parse(req.query)
 
     const result = await service.list(query)
@@ -59,6 +70,12 @@ export function categoriesController(service: CategoriesService) {
   // ========================================
 
   router.get('/:category_id', async (req, res) => {
+    if (req.user)
+      assertRole(
+        req.user,
+        PRODUCT_VIEW_ROLES,
+        'Bạn không có quyền xem danh mục sản phẩm.',
+      )
     const { category_id } = categoryParamsSchema.parse(req.params)
 
     const result = await service.getById(category_id)
@@ -73,6 +90,12 @@ export function categoriesController(service: CategoriesService) {
   // ========================================
 
   router.post('/', async (req, res) => {
+    if (req.user)
+      assertRole(
+        req.user,
+        PRODUCT_MANAGE_ROLES,
+        'Chỉ Quản lý sản phẩm mới có quyền thêm danh mục.',
+      )
     const input = createCategorySchema.parse(req.body)
 
     const result = await service.create(input)
@@ -89,6 +112,12 @@ export function categoriesController(service: CategoriesService) {
   // ========================================
 
   router.patch('/:category_id', async (req, res) => {
+    if (req.user)
+      assertRole(
+        req.user,
+        PRODUCT_MANAGE_ROLES,
+        'Chỉ Quản lý sản phẩm mới có quyền chỉnh sửa danh mục.',
+      )
     const { category_id } = categoryParamsSchema.parse(req.params)
 
     const input = updateCategorySchema.parse(req.body)
@@ -107,6 +136,12 @@ export function categoriesController(service: CategoriesService) {
   // ========================================
 
   router.post('/:category_id/deactivate', async (req, res) => {
+    if (req.user)
+      assertRole(
+        req.user,
+        PRODUCT_MANAGE_ROLES,
+        'Chỉ Quản lý sản phẩm mới có quyền ngừng sử dụng danh mục.',
+      )
     const { category_id } = categoryParamsSchema.parse(req.params)
 
     const input = deactivateCategorySchema.parse(req.body)
@@ -119,10 +154,35 @@ export function categoriesController(service: CategoriesService) {
   })
 
   router.post('/:category_id/reactivate', async (req, res) => {
+    if (req.user)
+      assertRole(
+        req.user,
+        PRODUCT_MANAGE_ROLES,
+        'Chỉ Quản lý sản phẩm mới có quyền kích hoạt lại danh mục.',
+      )
     const { category_id } = categoryParamsSchema.parse(req.params)
     reactivateCategorySchema.parse(req.body)
     const result = await service.reactivate(category_id, req.get('If-Match'))
     sendCategoryResponse(res, result)
+  })
+
+  // ========================================
+  // 8. Delete empty leaf category
+  // DELETE /api/v1/categories/:category_id
+  // ========================================
+
+  router.delete('/:category_id', async (req, res) => {
+    if (req.user)
+      assertRole(
+        req.user,
+        PRODUCT_MANAGE_ROLES,
+        'Chỉ Quản lý sản phẩm mới có quyền xóa danh mục.',
+      )
+    const { category_id } = categoryParamsSchema.parse(req.params)
+
+    await service.remove(category_id, req.get('If-Match'))
+
+    res.status(204).end()
   })
 
   return router

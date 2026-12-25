@@ -102,6 +102,7 @@ export interface AdjustmentUpdateInput {
 
 export interface AdjustmentListQuery {
   warehouse_id?: string
+  allowed_warehouse_ids?: string[]
   status?: AdjustmentStatus
   page: number
   limit: number

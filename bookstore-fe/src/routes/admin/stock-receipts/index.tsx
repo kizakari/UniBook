@@ -18,6 +18,7 @@ import {
 } from '@ant-design/icons'
 import { formatDate } from '../../../lib/format'
 import {
+  assignedWarehouseIds,
   permissions,
   useCurrentUser,
 } from '../../../modules/admin/current-user'
@@ -114,6 +115,18 @@ function StockReceiptListPage() {
   const user = useCurrentUser()
   const canManage = permissions.manageStockReceipts(user)
 
+  const allowedWhIds = assignedWarehouseIds(user)
+  const lockedWarehouseId =
+    allowedWhIds !== 'ALL' && allowedWhIds.length === 1
+      ? allowedWhIds[0]
+      : undefined
+  const effectiveWarehouseId =
+    lockedWarehouseId ??
+    (search.warehouse_id &&
+    (allowedWhIds === 'ALL' || allowedWhIds.includes(search.warehouse_id))
+      ? search.warehouse_id
+      : undefined)
+
   const page = search.page ?? 1
   const limit = search.limit ?? DEFAULT_LIMIT
   const invalidDateRange = Boolean(
@@ -123,7 +136,7 @@ function StockReceiptListPage() {
   const query = useQuery({
     ...stockReceiptListQuery({
       keyword: search.keyword,
-      warehouse_id: search.warehouse_id,
+      warehouse_id: effectiveWarehouseId,
       receipt_type: search.receipt_type,
       supplier_id:
         search.receipt_type === 'INTERNAL_TRANSFER'
@@ -162,7 +175,7 @@ function StockReceiptListPage() {
 
   const hasFilters = Boolean(
     search.keyword ||
-    search.warehouse_id ||
+    (!lockedWarehouseId && search.warehouse_id) ||
     search.receipt_type ||
     search.supplier_id ||
     search.status ||
@@ -187,12 +200,44 @@ function StockReceiptListPage() {
       </>
     )
 
+  const visibleWarehouses = (warehousesQuery.data?.data ?? []).filter(
+    (w) => allowedWhIds === 'ALL' || allowedWhIds.includes(w.id),
+  )
+  const lockedFallbackOption =
+    lockedWarehouseId &&
+    !visibleWarehouses.some((w) => w.id === lockedWarehouseId)
+      ? (() => {
+          const a = (user.assignments ?? []).find(
+            (x) =>
+              x.scope_type === 'WAREHOUSE' && x.scope_id === lockedWarehouseId,
+          )
+          return [
+            {
+              value: lockedWarehouseId,
+              label: a?.scope_code
+                ? `${a.scope_code} – ${a.scope_name ?? a.scope_code}`
+                : `Kho #${lockedWarehouseId}`,
+            },
+          ]
+        })()
+      : []
   const warehouseOptions = [
-    { value: '', label: 'Tất cả kho' },
-    ...(warehousesQuery.data?.data ?? []).map((w) => ({
+    ...(lockedWarehouseId
+      ? []
+      : [
+          {
+            value: '',
+            label:
+              allowedWhIds === 'ALL'
+                ? 'Tất cả kho'
+                : 'Tất cả kho được phân công',
+          },
+        ]),
+    ...visibleWarehouses.map((w) => ({
       value: w.id,
       label: `${w.code} – ${w.name}`,
     })),
+    ...lockedFallbackOption,
   ]
 
   const supplierOptions = [
@@ -355,7 +400,8 @@ function StockReceiptListPage() {
                 className="w-full"
                 aria-label="Lọc theo kho nhập"
                 options={warehouseOptions}
-                value={search.warehouse_id ?? ''}
+                value={effectiveWarehouseId ?? ''}
+                disabled={Boolean(lockedWarehouseId)}
                 onChange={(v) => setFilter({ warehouse_id: v || undefined })}
               />
             </label>

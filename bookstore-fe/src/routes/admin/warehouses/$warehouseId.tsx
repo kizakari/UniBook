@@ -85,7 +85,7 @@ function WarehouseDetail({ warehouse }: { warehouse: Warehouse }) {
   const navigate = Route.useNavigate()
   const search = Route.useSearch()
   const user = useCurrentUser()
-  const canManage = permissions.manageWarehouses(user)
+  const canManage = permissions.manageWarehouse(user, warehouse.id)
   const editing = canManage && search.mode === 'edit'
 
   const [form] = Form.useForm<WarehouseFormValues>()

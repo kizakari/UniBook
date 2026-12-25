@@ -1,4 +1,4 @@
-// Phân quyền đa phạm vi tổng quát (Unified Scoped RBAC).
+// Phân quyền đa phạm vi tổng quát (Unified Scoped RBAC) theo Ma trận phân quyền (Bảng 8).
 // Hỗ trợ phạm vi GLOBAL, WAREHOUSE và sẵn sàng mở rộng cho BRANCH, STORE, REGISTER (Thu ngân...).
 import { HttpError } from '../../config/lib/errors.js'
 import type { AuthUser } from './service.js'
@@ -23,44 +23,86 @@ export interface RoleAssignment {
   is_default: boolean
 }
 
+/** Xem thông tin kho, biến động kho, nhà cung cấp, phiếu nhập/xuất, kiểm kê, điều chỉnh. */
 export const WAREHOUSE_VIEW_ROLES: RoleCode[] = [
   'SYSTEM_ADMIN',
   'INVENTORY_MANAGER',
   'WAREHOUSE_STAFF',
 ]
 
-export const WAREHOUSE_OPERATE_ROLES: RoleCode[] = [
+/** Xem số lượng tồn kho (Bảng 8: cả Quản lý sản phẩm cũng có quyền tra cứu tồn kho). */
+export const INVENTORY_VIEW_ROLES: RoleCode[] = [
   'SYSTEM_ADMIN',
+  'INVENTORY_MANAGER',
+  'WAREHOUSE_STAFF',
+  'PRODUCT_MANAGER',
+]
+
+/** Thao tác nghiệp vụ kho: lập/sửa/gửi/hủy phiếu nhập-xuất, lô, kiểm kê, đề xuất điều chỉnh (Admin KHÔNG có quyền). */
+export const WAREHOUSE_OPERATE_ROLES: RoleCode[] = [
   'INVENTORY_MANAGER',
   'WAREHOUSE_STAFF',
 ]
 
-export const WAREHOUSE_APPROVE_ROLES: RoleCode[] = [
+/** Phê duyệt nghiệp vụ kho: duyệt/từ chối/đóng sớm phiếu, duyệt chênh lệch, duyệt kiểm kê & điều chỉnh (chỉ Quản lý kho). */
+export const WAREHOUSE_APPROVE_ROLES: RoleCode[] = ['INVENTORY_MANAGER']
+
+/** Quản trị danh mục kho & nhà cung cấp: thêm/sửa/đổi trạng thái (chỉ Quản lý kho). */
+export const WAREHOUSE_MANAGE_ROLES: RoleCode[] = ['INVENTORY_MANAGER']
+
+/** Xem danh mục, tác giả, ấn phẩm, biến thể, hình ảnh, tài nguyên số. */
+export const PRODUCT_VIEW_ROLES: RoleCode[] = [
   'SYSTEM_ADMIN',
   'INVENTORY_MANAGER',
+  'WAREHOUSE_STAFF',
+  'PRODUCT_MANAGER',
 ]
 
+/** Thêm/sửa/đổi trạng thái danh mục, tác giả, ấn phẩm, biến thể, hình ảnh, tài nguyên số (chỉ Quản lý sản phẩm). */
+export const PRODUCT_MANAGE_ROLES: RoleCode[] = ['PRODUCT_MANAGER']
+
 /**
- * Tài khoản có vai trò SYSTEM_ADMIN mức GLOBAL (hoặc user test chưa gán assignment trong bộ nhớ)
- * có toàn quyền truy cập mọi phạm vi.
+ * Tài khoản kiểm thử cũ trong bộ nhớ không gán role/assignment nào được phép bỏ qua kiểm tra RBAC
+ * để tương thích với các unit test độc lập. Mọi tài khoản thật trong DB đều có role & assignment rõ ràng.
  */
-export function hasGlobalBypass(user: AuthUser): boolean {
+function isUnassignedLegacyTestUser(user: AuthUser): boolean {
   const assignments = user.assignments ?? []
-  if (assignments.length === 0) return true
-  return assignments.some(
-    (a) => a.role === 'SYSTEM_ADMIN' && a.scope_type === 'GLOBAL',
-  )
+  const roles = user.roles ?? []
+  return assignments.length === 0 && roles.length === 0
+}
+
+/** Kiểm tra user có ít nhất một vai trò trong danh sách allowedRoles hay không. */
+export function hasAnyRole(user: AuthUser, allowedRoles: RoleCode[]): boolean {
+  if (isUnassignedLegacyTestUser(user)) return true
+  const assignments = user.assignments ?? []
+  if (assignments.length > 0) {
+    return assignments.some((a) => allowedRoles.includes(a.role))
+  }
+  return (user.roles ?? []).some((r) => allowedRoles.includes(r as RoleCode))
+}
+
+/** Cưỡng chế quyền theo vai trò (dùng cho tài nguyên toàn cục như sản phẩm, danh mục, tác giả, nhà cung cấp). */
+export function assertRole(
+  user: AuthUser,
+  allowedRoles: RoleCode[],
+  message = 'Bạn không có quyền thực hiện thao tác này.',
+): void {
+  if (!hasAnyRole(user, allowedRoles)) {
+    throw new HttpError(403, message, 'FORBIDDEN')
+  }
 }
 
 /**
- * Trả về 'ALL' nếu user có quyền toàn cục, hoặc danh sách scope_id hợp lệ cho scopeType tương ứng.
+ * Trả về 'ALL' nếu user có vai trò hợp lệ ở phạm vi GLOBAL (ví dụ SYSTEM_ADMIN khi xem),
+ * hoặc danh sách scope_id hợp lệ cho scopeType tương ứng.
+ * Lưu ý: SYSTEM_ADMIN KHÔNG tự động vượt qua kiểm tra allowedRoles — chỉ được 'ALL' khi nằm trong allowedRoles.
  */
 export function allowedScopeIds(
   user: AuthUser,
   scopeType: ScopeType,
   allowedRoles?: RoleCode[],
 ): 'ALL' | string[] {
-  if (hasGlobalBypass(user)) return 'ALL'
+  if (isUnassignedLegacyTestUser(user)) return 'ALL'
   const assignments = user.assignments ?? []
   const matchesRole = (r: RoleCode) => !allowedRoles || allowedRoles.includes(r)
 

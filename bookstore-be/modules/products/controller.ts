@@ -6,6 +6,11 @@ import {
 } from 'express'
 import type { Database } from '../../config/database.js'
 import { HttpError } from '../../config/lib/errors.js'
+import {
+  assertRole,
+  PRODUCT_MANAGE_ROLES,
+  PRODUCT_VIEW_ROLES,
+} from '../auth/rbac.js'
 import { Store, check, tag, type Row } from './model.js'
 import { filePath, parseFile, removeFile, saveFile } from './files.js'
 import * as v from './validation.js'
@@ -103,6 +108,12 @@ export function productsController(db: Database) {
     job: (s: Store, p: service.Detail, file?: FileData) => Promise<Output>,
     upload?: 'image' | 'asset',
   ) {
+    if (req.user)
+      assertRole(
+        req.user,
+        PRODUCT_MANAGE_ROLES,
+        'Chỉ Quản lý sản phẩm mới có quyền chỉnh sửa thông tin ấn phẩm.',
+      )
     const version = req.get('If-Match')?.trim()
     if (!version)
       throw new HttpError(428, 'Thiếu If-Match.', 'PRECONDITION_REQUIRED')
@@ -175,14 +186,27 @@ export function productsController(db: Database) {
   }
 
   router.get('/products', async (req, res) => {
+    if (req.user)
+      assertRole(
+        req.user,
+        PRODUCT_VIEW_ROLES,
+        'Bạn không có quyền xem danh sách ấn phẩm.',
+      )
     const q = v.filters.parse(req.query)
     res.json(await store.run((s) => s.list(q), false))
   })
   router.get(product, async (req, res) => {
+    if (req.user) assertRole(req.user, PRODUCT_VIEW_ROLES)
     const data = await store.run((s) => s.detail(param(req, 'pid')), false)
     res.set('ETag', tag(data)).json({ data })
   })
   router.post('/products', async (req, res) => {
+    if (req.user)
+      assertRole(
+        req.user,
+        PRODUCT_MANAGE_ROLES,
+        'Chỉ Quản lý sản phẩm mới có quyền thêm ấn phẩm.',
+      )
     const data = await store.run(async (s) => {
       const created = await service.create(s, req.body)
       await audit(s, req, created)

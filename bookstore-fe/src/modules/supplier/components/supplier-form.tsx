@@ -43,8 +43,9 @@ export function toFormValues(s: Supplier): SupplierFormValues {
 const optional = (value: string) => value.trim() || null
 
 export function toCreateInput(v: SupplierFormValues): SupplierCreateInput {
+  const code = v.code.trim().toUpperCase()
   return {
-    code: v.code.trim().toUpperCase(),
+    ...(code ? { code } : {}),
     name: v.name.trim(),
     tax_code: optional(v.tax_code),
     contact_name: optional(v.contact_name),
@@ -81,7 +82,6 @@ export function toUpdateInput(
   return patch
 }
 
-const CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const PHONE_PATTERN = /^[0-9+().\s-]+$/
 const TAX_PATTERN = /^[0-9A-Za-z-]+$/
 
@@ -126,31 +126,19 @@ export function SupplierForm({
           <Form.Item
             name="code"
             label="Mã nhà cung cấp"
-            rules={
-              mode === 'create'
-                ? [
-                    {
-                      required: true,
-                      message: 'Vui lòng nhập mã nhà cung cấp.',
-                    },
-                    { max: 50, message: 'Mã nhà cung cấp tối đa 50 ký tự.' },
-                    {
-                      pattern: CODE_PATTERN,
-                      message:
-                        'Chỉ gồm chữ, số và dấu . _ -, bắt đầu bằng chữ hoặc số.',
-                    },
-                  ]
-                : undefined
-            }
             extra={
-              !readonly
-                ? 'Mã nhà cung cấp không thể thay đổi sau khi tạo.'
-                : undefined
+              mode === 'create'
+                ? 'Mã nhà cung cấp sẽ được hệ thống tự động sinh (VD: NCC-006) sau khi tạo.'
+                : !readonly
+                  ? 'Mã nhà cung cấp không thể thay đổi sau khi tạo.'
+                  : undefined
             }
           >
             <Input
-              disabled={mode !== 'create'}
-              placeholder="VD: NCC-006"
+              disabled
+              placeholder={
+                mode === 'create' ? 'Tự động sinh khi tạo' : undefined
+              }
               className="mono"
               maxLength={50}
             />

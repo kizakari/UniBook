@@ -221,7 +221,7 @@ function WarehouseListPage() {
               <EyeOutlined />
             </Link>
           </Tooltip>
-          {canManage && (
+          {permissions.manageWarehouse(user, w.id) && (
             <Tooltip title="Chỉnh sửa kho">
               <Link
                 to="/admin/warehouses/$warehouseId"

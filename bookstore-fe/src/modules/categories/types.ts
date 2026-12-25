@@ -119,6 +119,11 @@ export interface CategoryDeactivateParams {
   ifMatch: string
 }
 
+export interface CategoryDeleteParams {
+  id: string
+  ifMatch: string
+}
+
 // ========================================
 // 12. Category form
 // ========================================

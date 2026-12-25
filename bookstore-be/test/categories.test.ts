@@ -137,6 +137,12 @@ function fixture() {
         }),
       ),
 
+    remove: vi.fn<CategoriesModel['remove']>().mockResolvedValue(undefined),
+
+    hasChildren: vi
+      .fn<CategoriesModel['hasChildren']>()
+      .mockResolvedValue(false),
+
     hasActiveChildren: vi
       .fn<CategoriesModel['hasActiveChildren']>()
       .mockResolvedValue(false),
@@ -1133,11 +1139,11 @@ describe('PRO-01 - Error handling', () => {
     expect(response.body.error.requestId).toBeDefined()
   })
 
-  it('TC-CAT-066: Reject unsupported DELETE request', async () => {
+  it('TC-CAT-066: Reject unsupported PUT request', async () => {
     const { app } = fixture()
 
     await request(app)
-      .delete(`${BASE_URL}/1`)
+      .put(`${BASE_URL}/1`)
       .set('Cookie', TEST_COOKIE)
       .expect(404)
   })
@@ -1352,5 +1358,106 @@ describe('POST /api/v1/categories/:category_id/reactivate', () => {
       .send({})
       .expect(403)
     expect(f.model.reactivate).not.toHaveBeenCalled()
+  })
+})
+
+describe('DELETE /api/v1/categories/:category_id', () => {
+  function setupInactive() {
+    const f = fixture()
+    const row = createMockCategory({ status: 'INACTIVE' })
+    const version = generateCategoryETag(mapCategoryToDto(row))
+    f.model.findById.mockResolvedValue(row)
+    return { ...f, row, version }
+  }
+
+  it('TC-CAT-086: Delete inactive empty leaf category successfully', async () => {
+    const { app, model, row, transaction, version } = setupInactive()
+
+    await request(app)
+      .delete(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
+      .set('If-Match', version)
+      .expect(204)
+
+    expect(model.hasChildren).toHaveBeenCalledWith('1', transaction)
+    expect(model.countProducts).toHaveBeenCalledWith('1', transaction)
+    expect(model.remove).toHaveBeenCalledWith(row, transaction)
+  })
+
+  it('TC-CAT-087: Reject deleting active category', async () => {
+    const { app, model, etag } = fixture()
+
+    const response = await request(app)
+      .delete(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
+      .set('If-Match', etag)
+      .expect(409)
+
+    expect(response.body.error.message).toContain('ngừng sử dụng')
+    expect(model.remove).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-088: Reject deleting category with child categories', async () => {
+    const { app, model, version } = setupInactive()
+    model.hasChildren.mockResolvedValueOnce(true)
+
+    const response = await request(app)
+      .delete(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
+      .set('If-Match', version)
+      .expect(409)
+
+    expect(response.body.error.message).toContain('danh mục con')
+    expect(model.remove).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-089: Reject deleting category with linked products', async () => {
+    const { app, model, version } = setupInactive()
+    model.countProducts.mockResolvedValueOnce(3)
+
+    const response = await request(app)
+      .delete(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
+      .set('If-Match', version)
+      .expect(409)
+
+    expect(response.body.error.message).toContain('3 ấn phẩm liên kết')
+    expect(model.remove).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-090: Require If-Match header when deleting category', async () => {
+    const { app, model } = setupInactive()
+
+    await request(app)
+      .delete(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
+      .expect(428)
+
+    expect(model.remove).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-091: Reject stale ETag when deleting category', async () => {
+    const { app, model } = setupInactive()
+
+    await request(app)
+      .delete(`${BASE_URL}/1`)
+      .set('Cookie', TEST_COOKIE)
+      .set('If-Match', '"stale-etag"')
+      .expect(412)
+
+    expect(model.remove).not.toHaveBeenCalled()
+  })
+
+  it('TC-CAT-092: Reject deleting missing category', async () => {
+    const { app, model, version } = setupInactive()
+    model.findById.mockResolvedValueOnce(null)
+
+    await request(app)
+      .delete(`${BASE_URL}/999`)
+      .set('Cookie', TEST_COOKIE)
+      .set('If-Match', version)
+      .expect(404)
+
+    expect(model.remove).not.toHaveBeenCalled()
   })
 })

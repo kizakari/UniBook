@@ -387,7 +387,7 @@ export function createAdjustmentStore(db: Database): AdjustmentStore {
   })
 
   return {
-    async list({ warehouse_id, status, page, limit }) {
+    async list({ warehouse_id, allowed_warehouse_ids, status, page, limit }) {
       const where: string[] = []
       const params: Record<string, unknown> = {
         limit,
@@ -396,6 +396,10 @@ export function createAdjustmentStore(db: Database): AdjustmentStore {
       if (warehouse_id) {
         where.push(`a.warehouse_id = :warehouseId`)
         params.warehouseId = warehouse_id
+      }
+      if (allowed_warehouse_ids?.length) {
+        where.push(`a.warehouse_id IN (:allowedWarehouseIds)`)
+        params.allowedWarehouseIds = allowed_warehouse_ids
       }
       if (status) {
         where.push(`a.status = :status`)

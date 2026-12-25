@@ -104,6 +104,7 @@ export interface CountInput {
 
 export interface StocktakeListQuery {
   warehouse_id?: string
+  allowed_warehouse_ids?: string[]
   status?: StocktakeStatus
   page: number
   limit: number

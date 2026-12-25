@@ -18,6 +18,7 @@ import {
 } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { formatDate } from '../../lib/format'
+import { permissions, useCurrentUser } from '../admin/current-user'
 import { QueryErrorState } from '../admin/states'
 import {
   type Filters,
@@ -43,6 +44,8 @@ export function ProductList({
   open: (id?: string, edit?: boolean) => void
   refs: Refs
 }) {
+  const user = useCurrentUser()
+  const canManage = permissions.manageProducts(user)
   const result = useQuery(listQuery(filters))
   const [form] = Form.useForm<Filters>()
   const page = filters.page ?? 1
@@ -61,9 +64,11 @@ export function ProductList({
         title="Danh sách ấn phẩm"
         sub="Tra cứu và quản lý sách, giáo trình và tài liệu học tập."
       >
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => open()}>
-          Thêm ấn phẩm
-        </Button>
+        {canManage && (
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => open()}>
+            Thêm ấn phẩm
+          </Button>
+        )}
       </Header>
       <Form
         form={form}

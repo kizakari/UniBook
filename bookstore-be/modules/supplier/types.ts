@@ -27,7 +27,7 @@ export interface SupplierListQuery {
 }
 
 export interface SupplierCreateInput {
-  code: string
+  code?: string
   name: string
   tax_code: string | null
   contact_name: string | null

@@ -357,12 +357,22 @@ export function memorySupplierStore() {
       return s ? copy(s) : null
     },
     async create(input, actorId) {
-      if ([...rows.values()].some((s) => s.code === input.code))
+      let code = input.code
+      if (!code) {
+        let maxSeq = 0
+        for (const existing of rows.values()) {
+          const match = /^NCC-([0-9]+)$/.exec(existing.code)
+          if (match) maxSeq = Math.max(maxSeq, Number(match[1]))
+        }
+        code = `NCC-${String(maxSeq + 1).padStart(3, '0')}`
+      }
+      if ([...rows.values()].some((s) => s.code === code))
         throw supplierErrors.duplicateCode()
       const at = timestamp()
       const s: Supplier = {
         id: String(nextId++),
         ...input,
+        code,
         status: 'ACTIVE',
         created_at: at,
         updated_at: at,
@@ -373,7 +383,7 @@ export function memorySupplierStore() {
         id: s.id,
         action: 'CREATE',
         oldValues: null,
-        newValues: input,
+        newValues: { ...input, code },
       })
       return copy(s)
     },

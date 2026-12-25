@@ -24,7 +24,11 @@ import {
   SlidersOutlined,
 } from '@ant-design/icons'
 import { formatDateTime } from '../../../lib/format'
-import { useCurrentUser } from '../../admin/current-user'
+import {
+  canOperateWarehouse,
+  permissions,
+  useCurrentUser,
+} from '../../admin/current-user'
 import { CoverPlaceholder } from '../../inventory/components/stock-level-tag'
 import { formatLabel } from '../../inventory/types'
 import {
@@ -169,8 +173,11 @@ export function StocktakeReview({
     })
   }
 
+  const canApprove = permissions.approveStocktakes(user, doc.warehouse_id)
+  const canOperate = canOperateWarehouse(user, doc.warehouse_id)
+
   let actions: ReactNode = null
-  if (canReviewStocktake(doc.status))
+  if (canReviewStocktake(doc.status) && canApprove)
     actions = own ? (
       <Tooltip title="Người lập hoặc người gửi duyệt không được tự duyệt phiếu.">
         <Button disabled icon={<CheckCircleOutlined />}>
@@ -202,7 +209,7 @@ export function StocktakeReview({
           Xem đề xuất {linked.adjustment_code}
         </Button>
       </Link>
-    ) : (
+    ) : canOperate ? (
       <Link
         to="/admin/stock-adjustments/new"
         search={{ stocktake_id: Number(doc.id) }}
@@ -215,8 +222,8 @@ export function StocktakeReview({
           Tạo đề xuất điều chỉnh
         </Button>
       </Link>
-    )
-  else if (canCancelStocktake(doc.status))
+    ) : null
+  else if (canCancelStocktake(doc.status) && canOperate)
     actions = (
       <Button danger icon={<CloseCircleOutlined />} onClick={openCancel}>
         Hủy phiếu

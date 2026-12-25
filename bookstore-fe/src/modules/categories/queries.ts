@@ -9,6 +9,7 @@ import { categoryApi } from './api'
 import type {
   CategoryCreateInput,
   CategoryDeactivateParams,
+  CategoryDeleteParams,
   CategoryDetail,
   CategoryListQuery,
   CategoryUpdateParams,
@@ -233,6 +234,24 @@ export function useReactivateCategory() {
       const queryKey = categoryKeys.detail(result.data.id)
       await client.cancelQueries({ queryKey })
       client.setQueryData(queryKey, result)
+      await invalidateCategories()
+    },
+  })
+}
+
+export function useDeleteCategory() {
+  const queryClient = useQueryClient()
+  const invalidateCategories = useInvalidateCategories()
+
+  return useMutation({
+    mutationKey: [...categoryKeys.all, 'delete'],
+    mutationFn: ({ id, ifMatch }: CategoryDeleteParams) =>
+      categoryApi.remove(id, ifMatch),
+    retry: false,
+    onSuccess: async (_data, variables) => {
+      const detailKey = categoryKeys.detail(variables.id)
+      await queryClient.cancelQueries({ queryKey: detailKey })
+      queryClient.removeQueries({ queryKey: detailKey })
       await invalidateCategories()
     },
   })

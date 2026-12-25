@@ -20,6 +20,10 @@ import {
   SearchOutlined,
 } from '@ant-design/icons'
 import { formatDateTime } from '../../../lib/format'
+import {
+  assignedWarehouseIds,
+  useCurrentUser,
+} from '../../../modules/admin/current-user'
 import { QueryErrorState } from '../../../modules/admin/states'
 import { formatLabel } from '../../../modules/inventory/types'
 import {
@@ -101,14 +105,28 @@ const qty = (n: number) => n.toLocaleString('vi-VN')
 function MovementHistoryPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
+  const user = useCurrentUser()
   const [viewing, setViewing] = useState<string | null>(null)
+
+  const allowedWhIds = assignedWarehouseIds(user)
+  const lockedWarehouseId =
+    allowedWhIds !== 'ALL' && allowedWhIds.length === 1
+      ? allowedWhIds[0]
+      : undefined
+  const effectiveWarehouseId =
+    lockedWarehouseId ??
+    (search.warehouse_id &&
+    (allowedWhIds === 'ALL' ||
+      allowedWhIds.includes(search.warehouse_id.toString()))
+      ? search.warehouse_id.toString()
+      : undefined)
 
   const page = search.page ?? 1
   const limit = search.limit ?? DEFAULT_LIMIT
   const query = useQuery(
     movementListQuery({
       sku: search.sku,
-      warehouse_id: search.warehouse_id?.toString(),
+      warehouse_id: effectiveWarehouseId,
       movement_type: search.movement_type,
       from: search.from,
       to: search.to,
@@ -117,12 +135,44 @@ function MovementHistoryPage() {
     }),
   )
   const warehouses = useQuery(warehouseListQuery({ page: 1, limit: 100 }))
+  const visibleWarehouses = (warehouses.data?.data ?? []).filter(
+    (w) => allowedWhIds === 'ALL' || allowedWhIds.includes(w.id),
+  )
+  const lockedFallbackOption =
+    lockedWarehouseId &&
+    !visibleWarehouses.some((w) => w.id === lockedWarehouseId)
+      ? (() => {
+          const a = (user.assignments ?? []).find(
+            (x) =>
+              x.scope_type === 'WAREHOUSE' && x.scope_id === lockedWarehouseId,
+          )
+          return [
+            {
+              value: lockedWarehouseId,
+              label: a?.scope_code
+                ? `${a.scope_code} – ${a.scope_name ?? a.scope_code}`
+                : `Kho #${lockedWarehouseId}`,
+            },
+          ]
+        })()
+      : []
   const warehouseOptions = [
-    { value: '', label: 'Tất cả kho' },
-    ...(warehouses.data?.data ?? []).map((w) => ({
+    ...(lockedWarehouseId
+      ? []
+      : [
+          {
+            value: '',
+            label:
+              allowedWhIds === 'ALL'
+                ? 'Tất cả kho'
+                : 'Tất cả kho được phân công',
+          },
+        ]),
+    ...visibleWarehouses.map((w) => ({
       value: w.id,
       label: `${w.code} – ${w.name}`,
     })),
+    ...lockedFallbackOption,
   ]
 
   // Ô SKU lọc sau 300 ms ngừng gõ.
@@ -146,7 +196,7 @@ function MovementHistoryPage() {
     navigate({ search: (prev) => ({ ...prev, ...patch, page: undefined }) })
   const hasFilters = Boolean(
     search.sku ||
-    search.warehouse_id ||
+    (!lockedWarehouseId && search.warehouse_id) ||
     search.movement_type ||
     search.from ||
     search.to,
@@ -297,8 +347,9 @@ function MovementHistoryPage() {
               className="w-full"
               aria-label="Lọc theo kho"
               options={warehouseOptions}
-              loading={warehouses.isPending}
-              value={search.warehouse_id?.toString() ?? ''}
+              loading={warehouses.isPending && !lockedFallbackOption.length}
+              value={effectiveWarehouseId ?? ''}
+              disabled={Boolean(lockedWarehouseId)}
               onChange={(v) =>
                 setFilter({ warehouse_id: v ? Number(v) : undefined })
               }

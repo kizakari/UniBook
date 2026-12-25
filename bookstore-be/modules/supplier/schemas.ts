@@ -41,13 +41,13 @@ export const createSupplierBody = z
     code: z
       .string()
       .trim()
-      .min(1, 'Vui lòng nhập mã nhà cung cấp.')
       .max(50, 'Mã nhà cung cấp tối đa 50 ký tự.')
-      .transform((v) => v.toUpperCase())
+      .transform((v) => (v ? v.toUpperCase() : undefined))
       .refine(
-        (v) => SUPPLIER_CODE_PATTERN.test(v),
+        (v) => v === undefined || SUPPLIER_CODE_PATTERN.test(v),
         'Mã nhà cung cấp chỉ gồm chữ, số và dấu . _ -, bắt đầu bằng chữ hoặc số.',
-      ),
+      )
+      .optional(),
     name: fields.name,
     tax_code: fields.tax_code.optional().default(null),
     contact_name: fields.contact_name.optional().default(null),

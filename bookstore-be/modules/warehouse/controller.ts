@@ -3,6 +3,12 @@
 import { Router, type Request } from 'express'
 import { HttpError } from '../../config/lib/errors.js'
 import { requireAuth } from '../auth/middleware.js'
+import {
+  assertRole,
+  assertScopeAccess,
+  WAREHOUSE_MANAGE_ROLES,
+  WAREHOUSE_VIEW_ROLES,
+} from '../auth/rbac.js'
 import { etagOf, parseIfMatch, warehouseErrors } from './rules.js'
 import {
   changeStatusBody,
@@ -40,6 +46,11 @@ export function warehouseController(store: WarehouseStore) {
   router.use(requireAuth)
 
   router.get('/', async (req, res) => {
+    assertRole(
+      req.user!,
+      WAREHOUSE_VIEW_ROLES,
+      'Bạn không có quyền xem danh sách kho.',
+    )
     const query = listWarehouseQuery.parse(req.query)
     const { rows, total } = await store.list(query)
     res.json({
@@ -49,6 +60,11 @@ export function warehouseController(store: WarehouseStore) {
   })
 
   router.get('/:warehouseId', async (req, res) => {
+    assertRole(
+      req.user!,
+      WAREHOUSE_VIEW_ROLES,
+      'Bạn không có quyền xem thông tin kho.',
+    )
     const warehouse = await store.get(warehouseId(req))
     if (!warehouse) throw warehouseErrors.notFound()
     res.setHeader('ETag', etagOf(warehouse))
@@ -56,6 +72,11 @@ export function warehouseController(store: WarehouseStore) {
   })
 
   router.post('/', async (req, res) => {
+    assertRole(
+      req.user!,
+      WAREHOUSE_MANAGE_ROLES,
+      'Chỉ Quản lý kho mới có quyền thêm kho mới.',
+    )
     const input = createWarehouseBody.parse(req.body ?? {})
     const warehouse = await store.create(input, actorId(req))
     res
@@ -67,6 +88,13 @@ export function warehouseController(store: WarehouseStore) {
 
   router.patch('/:warehouseId', async (req, res) => {
     const id = warehouseId(req)
+    assertScopeAccess(
+      req.user!,
+      'WAREHOUSE',
+      id,
+      WAREHOUSE_MANAGE_ROLES,
+      'Chỉ Quản lý kho phụ trách kho này mới có quyền chỉnh sửa thông tin kho.',
+    )
     const token = ifMatch(req)
     const patch = updateWarehouseBody.parse(req.body ?? {})
     const warehouse = await store.update(id, patch, token, actorId(req))
@@ -75,6 +103,13 @@ export function warehouseController(store: WarehouseStore) {
 
   router.post('/:warehouseId/status', async (req, res) => {
     const id = warehouseId(req)
+    assertScopeAccess(
+      req.user!,
+      'WAREHOUSE',
+      id,
+      WAREHOUSE_MANAGE_ROLES,
+      'Chỉ Quản lý kho phụ trách kho này mới có quyền thay đổi trạng thái kho.',
+    )
     const token = ifMatch(req)
     const change = changeStatusBody.parse(req.body ?? {})
     const warehouse = await store.changeStatus(id, change, token, actorId(req))

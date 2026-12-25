@@ -9,8 +9,14 @@ import {
   MenuUnfoldOutlined,
 } from '@ant-design/icons'
 import { useLogout } from '../auth/api'
-import { NAV_GROUPS } from './nav'
-import { initials, roleSummary, useCurrentUser } from './current-user'
+import { NAV_GROUPS, type NavItem } from './nav'
+import {
+  initials,
+  permissions,
+  roleSummary,
+  useCurrentUser,
+  type CurrentUser,
+} from './current-user'
 
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
@@ -48,8 +54,40 @@ const CRUMB_LINKS = new Map<string, string>(
   ),
 )
 
+function canSeeNavItem(user: CurrentUser, to?: NavItem['to']): boolean {
+  switch (to) {
+    case '/admin/categories':
+    case '/admin/authors':
+    case '/admin/products':
+      return permissions.viewProducts(user)
+    case '/admin/warehouses':
+      return permissions.viewWarehouses(user)
+    case '/admin/inventory':
+      return permissions.viewInventory(user)
+    case '/admin/stocktakes':
+      return permissions.viewStocktakes(user)
+    case '/admin/stock-adjustments':
+      return permissions.viewStockAdjustments(user)
+    case '/admin/stock-movements':
+      return permissions.viewStockMovements(user)
+    case '/admin/suppliers':
+      return permissions.viewSuppliers(user)
+    case '/admin/stock-receipts':
+      return permissions.viewStockReceipts(user)
+    case '/admin/stock-issues':
+      return permissions.viewStockIssues(user)
+    default:
+      return true
+  }
+}
+
 export function AdminLayout({ children }: { children: ReactNode }) {
+  const user = useCurrentUser()
   const [collapsed, setCollapsed] = useState(false)
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => canSeeNavItem(user, item.to)),
+  })).filter((group) => group.items.length > 0)
   const crumbs =
     useMatches({
       select: (matches) =>
@@ -96,7 +134,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
             className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
             aria-label="Menu điều hướng chính"
           >
-            {NAV_GROUPS.map((group) => (
+            {visibleGroups.map((group) => (
               <div key={group.title}>
                 {!collapsed && (
                   <div className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
