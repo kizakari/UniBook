@@ -90,7 +90,7 @@ function WarehouseListPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const user = useCurrentUser()
-  const canManage = permissions.manageWarehouses(user)
+  const canCreate = permissions.createWarehouses(user)
 
   const page = search.page ?? 1
   const limit = search.limit ?? DEFAULT_LIMIT
@@ -243,7 +243,7 @@ function WarehouseListPage() {
 
   return (
     <>
-      <PageHeader canManage={canManage} />
+      <PageHeader canManage={canCreate} />
       <section className="flex flex-col overflow-hidden rounded-xl border border-[#E2E8F0] bg-white shadow-sm">
         <div className="space-y-3 border-b border-[#E2E8F0] bg-slate-50/50 p-4">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
@@ -315,7 +315,7 @@ function WarehouseListPage() {
             ) : (
               <EmptyState
                 filtered={hasFilters}
-                canManage={canManage}
+                canManage={canCreate}
                 onReset={resetFilters}
               />
             ),

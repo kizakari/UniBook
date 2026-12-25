@@ -4,6 +4,7 @@ import { Router, type Request } from 'express'
 import { HttpError } from '../../config/lib/errors.js'
 import { requireAuth } from '../auth/middleware.js'
 import {
+  assertGlobalRole,
   assertRole,
   assertScopeAccess,
   WAREHOUSE_MANAGE_ROLES,
@@ -72,10 +73,10 @@ export function warehouseController(store: WarehouseStore) {
   })
 
   router.post('/', async (req, res) => {
-    assertRole(
+    assertGlobalRole(
       req.user!,
       WAREHOUSE_MANAGE_ROLES,
-      'Chỉ Quản lý kho mới có quyền thêm kho mới.',
+      'Chỉ Quản lý kho tổng mới có quyền thêm kho mới.',
     )
     const input = createWarehouseBody.parse(req.body ?? {})
     const warehouse = await store.create(input, actorId(req))

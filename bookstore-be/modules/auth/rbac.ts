@@ -92,6 +92,29 @@ export function assertRole(
   }
 }
 
+/** Kiểm tra user có vai trò hợp lệ ở phạm vi GLOBAL (ví dụ Quản lý kho tổng). */
+export function hasGlobalRole(
+  user: AuthUser,
+  allowedRoles: RoleCode[],
+): boolean {
+  if (isUnassignedLegacyTestUser(user)) return true
+  const assignments = user.assignments ?? []
+  return assignments.some(
+    (a) => a.scope_type === 'GLOBAL' && allowedRoles.includes(a.role),
+  )
+}
+
+/** Cưỡng chế quyền cấp toàn hệ thống (scope_type = GLOBAL), ví dụ Quản lý kho tổng tạo kho mới. */
+export function assertGlobalRole(
+  user: AuthUser,
+  allowedRoles: RoleCode[],
+  message = 'Chỉ quản lý cấp toàn hệ thống mới có quyền thực hiện thao tác này.',
+): void {
+  if (!hasGlobalRole(user, allowedRoles)) {
+    throw new HttpError(403, message, 'FORBIDDEN')
+  }
+}
+
 /**
  * Trả về 'ALL' nếu user có vai trò hợp lệ ở phạm vi GLOBAL (ví dụ SYSTEM_ADMIN khi xem),
  * hoặc danh sách scope_id hợp lệ cho scopeType tương ứng.

@@ -45,6 +45,13 @@ const hasAnyRole = (u: CurrentUser, roles: Role[]) => {
   return u.roles.some((r) => roles.includes(r as Role))
 }
 
+const hasGlobalRole = (u: CurrentUser, roles: Role[]) => {
+  if (isUnassignedLegacy(u)) return true
+  return (u.assignments ?? []).some(
+    (a) => a.scope_type === 'GLOBAL' && roles.includes(a.role as Role),
+  )
+}
+
 /** Trả về 'ALL' nếu user có vai trò hợp lệ ở phạm vi GLOBAL, hoặc danh sách scope_id được phân công cho scopeType. */
 export function allowedScopeIds(
   u: CurrentUser,
@@ -111,6 +118,8 @@ export const permissions = {
   // 1. Phân hệ Quản lý kho
   viewWarehouses: (u: CurrentUser) =>
     hasAnyRole(u, ['SYSTEM_ADMIN', 'INVENTORY_MANAGER', 'WAREHOUSE_STAFF']),
+  createWarehouses: (u: CurrentUser) =>
+    hasGlobalRole(u, ['INVENTORY_MANAGER']),
   manageWarehouses: (u: CurrentUser) => hasAnyRole(u, ['INVENTORY_MANAGER']),
   manageWarehouse: (u: CurrentUser, warehouseId: string) =>
     canApproveWarehouse(u, warehouseId),
@@ -166,7 +175,16 @@ export const permissions = {
 
 export function roleSummary(u: CurrentUser) {
   if (!ROLES_ENABLED || u.roles.length === 0) return '@' + u.username
-  const roleLabel = u.roles.map((r) => ROLE_LABELS[r as Role] ?? r).join(', ')
+  const isGlobalInventoryManager = (u.assignments ?? []).some(
+    (a) => a.role === 'INVENTORY_MANAGER' && a.scope_type === 'GLOBAL',
+  )
+  const roleLabel = u.roles
+    .map((r) =>
+      r === 'INVENTORY_MANAGER' && isGlobalInventoryManager
+        ? 'Quản lý kho tổng'
+        : (ROLE_LABELS[r as Role] ?? r),
+    )
+    .join(', ')
   const whCodes = [
     ...new Set(
       (u.assignments ?? [])

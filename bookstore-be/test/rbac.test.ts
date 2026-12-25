@@ -30,6 +30,7 @@ async function loginAs(app: Express, username: string): Promise<string[]> {
 describe('Ma trận phân quyền (Bảng 8 — Unified Scoped RBAC)', () => {
   let app: Express
   let adminCookie: string[]
+  let globalManagerCookie: string[]
   let managerWh1Cookie: string[]
   let staffWh1Cookie: string[]
   let productMgrCookie: string[]
@@ -98,6 +99,16 @@ describe('Ma trận phân quyền (Bảng 8 — Unified Scoped RBAC)', () => {
     wh1Id = w1.id
     wh2Id = w2.id
 
+    await seedUser('qlkho_tong', 'Quản lý kho tổng', [
+      {
+        role: 'INVENTORY_MANAGER',
+        scope_type: 'GLOBAL',
+        scope_id: null,
+        scope_code: null,
+        scope_name: null,
+        is_default: true,
+      },
+    ])
     await seedUser('qlkho_1', 'Quản lý kho 1', [
       {
         role: 'INVENTORY_MANAGER',
@@ -144,6 +155,7 @@ describe('Ma trận phân quyền (Bảng 8 — Unified Scoped RBAC)', () => {
     })
 
     adminCookie = await loginAs(app, 'admin_ro')
+    globalManagerCookie = await loginAs(app, 'qlkho_tong')
     managerWh1Cookie = await loginAs(app, 'qlkho_1')
     staffWh1Cookie = await loginAs(app, 'nvkho_1')
     productMgrCookie = await loginAs(app, 'ql_sp')
@@ -221,7 +233,7 @@ describe('Ma trận phân quyền (Bảng 8 — Unified Scoped RBAC)', () => {
     ).toBe(403)
   })
 
-  it('Quản lý kho chỉ được sửa kho được phân công, bị chặn 403 trên kho khác', async () => {
+  it('Quản lý kho chỉ được sửa kho được phân công, bị chặn 403 trên kho khác và khi thêm kho mới', async () => {
     const w2Get = await request(app)
       .get(`/api/v1/warehouses/${wh2Id}`)
       .set('Cookie', managerWh1Cookie)
@@ -234,6 +246,30 @@ describe('Ma trận phân quyền (Bảng 8 — Unified Scoped RBAC)', () => {
       .set('If-Match', w2Get.headers.etag!)
       .send({ name: 'Đổi tên trái kho' })
     expect(patchOther.status).toBe(403)
+
+    const createWhByLocalMgr = await request(app)
+      .post('/api/v1/warehouses')
+      .set('Origin', ORIGIN)
+      .set('Cookie', managerWh1Cookie)
+      .send({
+        code: 'WH-LOCAL01',
+        name: 'Kho mới từ QL cơ sở',
+        address: 'HCM',
+        warehouse_type: 'GENERAL',
+      })
+    expect(createWhByLocalMgr.status).toBe(403)
+
+    const createWhByGlobalMgr = await request(app)
+      .post('/api/v1/warehouses')
+      .set('Origin', ORIGIN)
+      .set('Cookie', globalManagerCookie)
+      .send({
+        code: 'WH-TONG01',
+        name: 'Kho mới từ QL kho tổng',
+        address: 'HCM',
+        warehouse_type: 'GENERAL',
+      })
+    expect(createWhByGlobalMgr.status).toBe(201)
 
     const createSupplier = await request(app)
       .post('/api/v1/suppliers')

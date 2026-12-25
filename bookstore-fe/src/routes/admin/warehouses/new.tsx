@@ -29,10 +29,16 @@ function NewWarehousePage() {
   const [form] = Form.useForm<WarehouseFormValues>()
   const create = useCreateWarehouse()
 
-  if (!permissions.manageWarehouses(user))
+  if (!permissions.createWarehouses(user))
     return (
       <QueryErrorState
-        error={new ApiError(403, 'FORBIDDEN', 'Không có quyền thêm kho.')}
+        error={
+          new ApiError(
+            403,
+            'FORBIDDEN',
+            'Chỉ Quản lý kho tổng mới có quyền thêm kho mới.',
+          )
+        }
         subject="chức năng thêm kho"
       />
     )
