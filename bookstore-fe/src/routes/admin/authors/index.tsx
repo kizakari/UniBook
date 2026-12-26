@@ -215,14 +215,16 @@ function AuthorPage() {
                         onClick={() => setSelected(row.id)}
                       />
                     </Tooltip>
-                    <Tooltip title="Chỉnh sửa">
-                      <Button
-                        type="text"
-                        aria-label={'Chỉnh sửa ' + row.name}
-                        icon={<EditOutlined />}
-                        onClick={() => setForm({ id: row.id })}
-                      />
-                    </Tooltip>
+                    {canManage && (
+                      <Tooltip title="Chỉnh sửa">
+                        <Button
+                          type="text"
+                          aria-label={'Chỉnh sửa ' + row.name}
+                          icon={<EditOutlined />}
+                          onClick={() => setForm({ id: row.id })}
+                        />
+                      </Tooltip>
+                    )}
                   </>
                 ),
               },
@@ -260,13 +262,17 @@ function AuthorPage() {
           key={selected}
           id={selected}
           onClose={() => setSelected(undefined)}
-          onEdit={() => {
-            setForm({ id: selected })
-            setSelected(undefined)
-          }}
+          onEdit={
+            canManage
+              ? () => {
+                  setForm({ id: selected })
+                  setSelected(undefined)
+                }
+              : undefined
+          }
         />
       )}
-      {form && (
+      {canManage && form && (
         <AuthorFormModal
           key={form.id ?? 'create'}
           id={form.id}

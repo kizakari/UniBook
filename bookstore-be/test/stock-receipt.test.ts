@@ -427,4 +427,20 @@ describe('stock receipt API', () => {
     })
     expect(pullValid.status).toBe(201)
   })
+
+  it('chặn từ chối, hủy và đóng phần còn lại khi đang có hàng vận chuyển (in_transit > 0)', () => {
+    expect(() =>
+      assertCanReview('PENDING_APPROVAL', '1', '1', '2', 'REJECTED', 'Không nhập nữa', 20),
+    ).toThrow('INVALID_STATE')
+
+    expect(() =>
+      assertCanReview('PENDING_APPROVAL', '1', '1', '2', 'APPROVED', null, 20),
+    ).not.toThrow()
+
+    expect(() => assertCanCancel('APPROVED', 0, 15)).toThrow('INVALID_STATE')
+
+    expect(() => assertCanCloseRemaining('PARTIAL', 0, 30, 10)).toThrow(
+      'INVALID_STATE',
+    )
+  })
 })

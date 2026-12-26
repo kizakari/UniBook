@@ -2,7 +2,11 @@ import { useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Button, Spin } from 'antd'
-import { isApiError } from '../../../lib/api/client'
+import { ApiError, isApiError } from '../../../lib/api/client'
+import {
+  permissions,
+  useCurrentUser,
+} from '../../../modules/admin/current-user'
 import { QueryErrorState } from '../../../modules/admin/states'
 import {
   detailQuery,
@@ -64,6 +68,8 @@ function Products() {
 }
 function Screen({ search }: { search: Search }) {
   const { id, mode, ...filters } = search
+  const user = useCurrentUser()
+  const canManage = permissions.manageProducts(user)
   const navigate = Route.useNavigate()
   const go = (next: Search) => {
     void navigate({ search: next })
@@ -154,7 +160,21 @@ function Screen({ search }: { search: Search }) {
           }
         />
       )}
-      {mode ? (
+      {mode && !canManage ? (
+        <div className="grid gap-4">
+          <Button onClick={back}>Quay lại danh sách</Button>
+          <QueryErrorState
+            subject="chức năng chỉnh sửa ấn phẩm"
+            error={
+              new ApiError(
+                403,
+                'FORBIDDEN',
+                'Chỉ Quản lý sản phẩm mới có quyền thêm hoặc chỉnh sửa ấn phẩm.',
+              )
+            }
+          />
+        </div>
+      ) : mode ? (
         <Editor
           key={snapshot?.etag ?? 'new'}
           p={snapshot?.product}
@@ -167,7 +187,8 @@ function Screen({ search }: { search: Search }) {
         <Profile
           p={snapshot.product}
           version={snapshot.etag}
-          locked={snapshot.product.status === 'ARCHIVED'}
+          canManage={canManage}
+          locked={snapshot.product.status === 'ARCHIVED' || !canManage}
           refs={refs.data}
           busy={busy || detail.isFetching}
           run={run}

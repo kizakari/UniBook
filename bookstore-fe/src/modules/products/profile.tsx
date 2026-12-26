@@ -50,9 +50,20 @@ type Props = Actions & {
   edit: () => void
   reload: () => void
   version: string
+  canManage?: boolean
 }
 export function Profile(props: Props) {
-  const { p, locked, busy, back, edit, reload, version, run } = props
+  const {
+    p,
+    locked,
+    busy,
+    back,
+    edit,
+    reload,
+    version,
+    run,
+    canManage = true,
+  } = props
   const [tab, setTab] = useState('summary')
   const [next, setNext] = useState<Product['status']>()
   const [reason, setReason] = useState('')
@@ -136,16 +147,18 @@ export function Profile(props: Props) {
             Chỉnh sửa
           </Button>
         )}
-        <Button
-          type="primary"
-          disabled={busy}
-          onClick={() => {
-            setNext(choices[0])
-            setReason('')
-          }}
-        >
-          {archived ? 'Khôi phục ấn phẩm' : 'Thay đổi trạng thái'}
-        </Button>
+        {canManage && (
+          <Button
+            type="primary"
+            disabled={busy}
+            onClick={() => {
+              setNext(choices[0])
+              setReason('')
+            }}
+          >
+            {archived ? 'Khôi phục ấn phẩm' : 'Thay đổi trạng thái'}
+          </Button>
+        )}
       </Header>
       {archived && (
         <Alert

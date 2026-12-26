@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useMatches, useNavigate } from '@tanstack/react-router'
+import { useQuery } from '@tanstack/react-query'
 import { App, ConfigProvider, Dropdown, Tooltip, type ThemeConfig } from 'antd'
 import {
   BookOutlined,
@@ -9,6 +10,10 @@ import {
   MenuUnfoldOutlined,
 } from '@ant-design/icons'
 import { useLogout } from '../auth/api'
+import {
+  pendingSummaryQuery,
+  usePendingApprovalStream,
+} from '../notification/queries'
 import { NAV_GROUPS, type NavItem } from './nav'
 import {
   initials,
@@ -84,6 +89,18 @@ function canSeeNavItem(user: CurrentUser, to?: NavItem['to']): boolean {
 export function AdminLayout({ children }: { children: ReactNode }) {
   const user = useCurrentUser()
   const [collapsed, setCollapsed] = useState(false)
+  const isApprover = permissions.manageWarehouses(user)
+  usePendingApprovalStream(isApprover)
+  const pendingSummary = useQuery(pendingSummaryQuery(isApprover))
+
+  const badgeFor = (to?: NavItem['to']): number => {
+    if (!isApprover || !pendingSummary.data) return 0
+    if (to === '/admin/stock-receipts')
+      return pendingSummary.data.stock_receipts
+    if (to === '/admin/stock-issues') return pendingSummary.data.stock_issues
+    return 0
+  }
+
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
     items: group.items.filter((item) => canSeeNavItem(user, item.to)),
@@ -143,12 +160,35 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                 )}
                 <ul className="space-y-1">
                   {group.items.map((item) => {
-                    const base = `flex h-10 items-center gap-3 rounded-lg text-sm transition-colors ${collapsed ? 'justify-center' : 'px-3'}`
+                    const badge = badgeFor(item.to)
+                    const hasBadge = badge > 0
+                    const badgeText = badge > 99 ? '99+' : String(badge)
+                    const badgeBorder = hasBadge
+                      ? 'border-r-[3px] border-red-500 ring-1 ring-inset ring-red-500/70'
+                      : ''
+                    const base = `relative flex h-10 items-center gap-3 rounded-lg text-sm transition-colors ${collapsed ? 'justify-center' : 'px-3'} ${badgeBorder}`
                     const content = (
                       <>
-                        <span className="shrink-0 text-base">{item.icon}</span>
+                        <span className="relative shrink-0 text-base">
+                          {item.icon}
+                          {collapsed && hasBadge && (
+                            <span className="absolute -right-2 -top-1.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold leading-4 text-white tabular-nums">
+                              {badgeText}
+                            </span>
+                          )}
+                        </span>
                         {!collapsed && (
-                          <span className="truncate">{item.label}</span>
+                          <span className="min-w-0 flex-1 truncate">
+                            {item.label}
+                          </span>
+                        )}
+                        {!collapsed && hasBadge && (
+                          <span
+                            className="ml-auto inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[11px] font-bold leading-none text-white tabular-nums"
+                            aria-label={`${badge} yêu cầu chờ duyệt chưa xem`}
+                          >
+                            {badgeText}
+                          </span>
                         )}
                       </>
                     )
@@ -157,7 +197,13 @@ export function AdminLayout({ children }: { children: ReactNode }) {
                         <Tooltip
                           title={
                             item.to
-                              ? collapsed && item.label
+                              ? collapsed
+                                ? hasBadge
+                                  ? `${item.label} (${badge} chờ duyệt chưa xem)`
+                                  : item.label
+                                : hasBadge
+                                  ? `${badge} yêu cầu chờ duyệt chưa xem`
+                                  : false
                               : `${item.label} (chưa làm)`
                           }
                           placement="right"

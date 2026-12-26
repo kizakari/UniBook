@@ -9,6 +9,7 @@ import {
   Table,
   Tabs,
   Timeline,
+  Tooltip,
   type TableProps,
 } from 'antd'
 import {
@@ -123,6 +124,11 @@ function ReceiptDetailView({ receipt }: { receipt: StockReceiptDetail }) {
           Math.round((summary.total_received / summary.total_approved) * 100),
         )
       : 0
+
+  const inTransitQty = summary.in_transit ?? 0
+  const hasInTransit =
+    receipt.receipt_type === 'INTERNAL_TRANSFER' && inTransitQty > 0
+  const inTransitLockTip = `Đang có ${inTransitQty} đơn vị hàng trên đường vận chuyển từ kho nguồn. Vui lòng hoàn tất nhập lô đang vận chuyển trước.`
 
   const canOperate =
     canManage && canOperateWarehouse(user, receipt.warehouse_id)
@@ -602,13 +608,16 @@ function ReceiptDetailView({ receipt }: { receipt: StockReceiptDetail }) {
               </Link>
             )}
           {canCancel && (
-            <Button
-              danger
-              icon={<StopOutlined />}
-              onClick={() => setCancelOpen(true)}
-            >
-              Hủy yêu cầu
-            </Button>
+            <Tooltip title={hasInTransit ? inTransitLockTip : undefined}>
+              <Button
+                danger
+                icon={<StopOutlined />}
+                disabled={hasInTransit}
+                onClick={() => setCancelOpen(true)}
+              >
+                Hủy yêu cầu
+              </Button>
+            </Tooltip>
           )}
           {canSubmit && (
             <Button
@@ -621,13 +630,16 @@ function ReceiptDetailView({ receipt }: { receipt: StockReceiptDetail }) {
           )}
           {canReview && (
             <>
-              <Button
-                danger
-                icon={<CloseCircleOutlined />}
-                onClick={() => setRejectOpen(true)}
-              >
-                Từ chối
-              </Button>
+              <Tooltip title={hasInTransit ? inTransitLockTip : undefined}>
+                <Button
+                  danger
+                  icon={<CloseCircleOutlined />}
+                  disabled={hasInTransit}
+                  onClick={() => setRejectOpen(true)}
+                >
+                  Từ chối
+                </Button>
+              </Tooltip>
               <Button
                 type="primary"
                 icon={<CheckCircleOutlined />}
@@ -639,9 +651,15 @@ function ReceiptDetailView({ receipt }: { receipt: StockReceiptDetail }) {
             </>
           )}
           {canCloseRemaining && (
-            <Button icon={<LockOutlined />} onClick={() => setCloseOpen(true)}>
-              Đóng phần còn lại
-            </Button>
+            <Tooltip title={hasInTransit ? inTransitLockTip : undefined}>
+              <Button
+                icon={<LockOutlined />}
+                disabled={hasInTransit}
+                onClick={() => setCloseOpen(true)}
+              >
+                Đóng phần còn lại
+              </Button>
+            </Tooltip>
           )}
           {canCreateBatch && (
             <Button

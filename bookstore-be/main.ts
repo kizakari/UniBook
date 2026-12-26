@@ -15,6 +15,8 @@ import { createStocktakeStore } from './modules/stocktake/store.js'
 import { createSupplierStore } from './modules/supplier/store.js'
 import { createStockReceiptStore } from './modules/stock-receipt/store.js'
 import { createStockIssueStore } from './modules/stock-issue/store.js'
+import { createNotificationHub } from './modules/notification/hub.js'
+import { createNotificationStore } from './modules/notification/store.js'
 
 import { createAuthorsService } from './modules/authors/service.js'
 import { createAuthorsModel } from './modules/authors/model.js'
@@ -74,6 +76,10 @@ try {
     suppliers: createSupplierStore(db),
     stockReceipts: createStockReceiptStore(db),
     stockIssues: createStockIssueStore(db),
+    notifications: {
+      store: createNotificationStore(db),
+      hub: createNotificationHub(),
+    },
     ready: () => db.sequelize.authenticate(),
     appOrigins: config.APP_ORIGINS,
     cookieSecure: config.COOKIE_SECURE,

@@ -26,6 +26,10 @@ import { stockReceiptController } from '../modules/stock-receipt/controller.js'
 import type { StockIssueStore } from '../modules/stock-issue/store.js'
 import { stockIssueController } from '../modules/stock-issue/controller.js'
 import {
+  notificationController,
+  type NotificationService,
+} from '../modules/notification/controller.js'
+import {
   loadSession,
   rejectCrossSiteWrites,
   requireAuth,
@@ -56,6 +60,7 @@ export interface Dependencies {
   suppliers?: SupplierStore
   stockReceipts?: StockReceiptStore
   stockIssues?: StockIssueStore
+  notifications?: NotificationService
   ready: () => Promise<void>
   appOrigins: string[]
   cookieSecure: boolean
@@ -191,9 +196,17 @@ export function createApp(deps: Dependencies) {
   v1.use('/stocktakes', stocktakeController(deps.stocktakes))
   if (deps.suppliers) v1.use('/suppliers', supplierController(deps.suppliers))
   if (deps.stockReceipts)
-    v1.use('/stock-receipts', stockReceiptController(deps.stockReceipts))
+    v1.use(
+      '/stock-receipts',
+      stockReceiptController(deps.stockReceipts, deps.notifications),
+    )
   if (deps.stockIssues)
-    v1.use('/stock-issues', stockIssueController(deps.stockIssues))
+    v1.use(
+      '/stock-issues',
+      stockIssueController(deps.stockIssues, deps.notifications),
+    )
+  if (deps.notifications)
+    v1.use('/notifications', notificationController(deps.notifications))
   app.use('/api/v1', v1)
 
   // ========================================

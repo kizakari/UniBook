@@ -52,6 +52,7 @@ export function assertCanReview(
   actorId: string,
   decision: ReviewDecision,
   note: string | null,
+  inTransitQty = 0,
 ) {
   if (status !== 'PENDING_APPROVAL')
     throw receiptErrors.invalidState(
@@ -59,6 +60,10 @@ export function assertCanReview(
     )
   if (actorId === createdBy || (submittedBy && actorId === submittedBy))
     throw receiptErrors.forbiddenSelfReview()
+  if (decision === 'REJECTED' && inTransitQty > 0)
+    throw receiptErrors.invalidState(
+      `Không thể từ chối yêu cầu nhập chuyển kho khi đang có ${inTransitQty} đơn vị hàng trên đường vận chuyển từ kho nguồn.`,
+    )
   if (decision === 'REJECTED' && (!note || !note.trim()))
     throw receiptErrors.validation(
       'note',
@@ -67,10 +72,18 @@ export function assertCanReview(
     )
 }
 
-export function assertCanCancel(status: ReceiptStatus, batchCount: number) {
+export function assertCanCancel(
+  status: ReceiptStatus,
+  batchCount: number,
+  inTransitQty = 0,
+) {
   if (!['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(status))
     throw receiptErrors.invalidState(
       'Không thể hủy yêu cầu nhập kho ở trạng thái hiện tại.',
+    )
+  if (inTransitQty > 0)
+    throw receiptErrors.invalidState(
+      `Không thể hủy yêu cầu nhập chuyển kho khi đang có ${inTransitQty} đơn vị hàng trên đường vận chuyển từ kho nguồn.`,
     )
   if (batchCount > 0)
     throw receiptErrors.invalidState(
@@ -89,6 +102,7 @@ export function assertCanCloseRemaining(
   status: ReceiptStatus,
   openBatchCount: number,
   totalRemaining: number,
+  inTransitQty = 0,
 ) {
   if (status !== 'PARTIAL')
     throw receiptErrors.invalidState(
@@ -97,6 +111,10 @@ export function assertCanCloseRemaining(
   if (openBatchCount > 0)
     throw receiptErrors.invalidState(
       'Không thể đóng phần còn lại khi vẫn còn lô nhập chưa hoàn tất.',
+    )
+  if (inTransitQty > 0)
+    throw receiptErrors.invalidState(
+      `Không thể đóng phần còn lại khi đang có ${inTransitQty} đơn vị hàng trên đường vận chuyển từ kho nguồn. Vui lòng hoàn tất nhập lô đang vận chuyển trước.`,
     )
   if (totalRemaining <= 0)
     throw receiptErrors.invalidState(

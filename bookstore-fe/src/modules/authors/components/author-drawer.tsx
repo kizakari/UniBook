@@ -14,7 +14,7 @@ export function AuthorDrawer({
 }: {
   id: string
   onClose: () => void
-  onEdit: () => void
+  onEdit?: () => void
 }) {
   const [showBooks, setShowBooks] = useState(false)
   const detail = useQuery(authorQuery(id))
@@ -32,13 +32,15 @@ export function AuthorDrawer({
       width="min(480px, 100vw)"
       title="Hồ sơ tác giả"
       extra={
-        <Button
-          icon={<EditOutlined />}
-          disabled={!author || detail.isError}
-          onClick={onEdit}
-        >
-          Chỉnh sửa
-        </Button>
+        onEdit ? (
+          <Button
+            icon={<EditOutlined />}
+            disabled={!author || detail.isError}
+            onClick={onEdit}
+          >
+            Chỉnh sửa
+          </Button>
+        ) : undefined
       }
     >
       {detail.isPending ? (

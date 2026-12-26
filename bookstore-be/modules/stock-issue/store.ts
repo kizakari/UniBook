@@ -508,6 +508,53 @@ export function createStockIssueStore(db: Database): StockIssueStore {
     }
   }
 
+  /** Tự động hủy phiếu nhập chuyển kho đối ứng nếu đầu kho đích chưa phát sinh lô nào. */
+  async function cancelLinkedReceiptIfUnused(
+    t: Transaction,
+    issueId: string,
+    actorId: string,
+    reason: string,
+  ) {
+    const linked = await select<{ id: string; status: string }>(
+      `SELECT r.id::text AS id, r.status
+       FROM ${S}.stock_receipts r
+       WHERE r.source_issue_id = :issueId
+         AND r.status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED')
+         AND NOT EXISTS (
+           SELECT 1 FROM ${S}.stock_receipt_batches b
+           WHERE b.receipt_id = r.id AND b.status <> 'CANCELLED'
+         )
+       FOR UPDATE`,
+      { issueId },
+      t,
+    )
+    for (const rec of linked) {
+      await exec(
+        `UPDATE ${S}.stock_receipts
+         SET status = 'CANCELLED',
+             cancelled_by = :actorId,
+             cancelled_at = NOW(),
+             cancellation_reason = :reason,
+             version = version + 1,
+             updated_at = NOW()
+         WHERE id = :recId`,
+        { recId: rec.id, actorId, reason },
+        t,
+      )
+      await exec(
+        `INSERT INTO ${S}.audit_logs (actor_id, entity_type, entity_id, action, old_values, new_values)
+         VALUES (:actorId, 'STOCK_RECEIPT', :recId, 'AUTO_CANCEL_TRANSFER', CAST(:oldVal AS jsonb), CAST(:newVal AS jsonb))`,
+        {
+          actorId,
+          recId: rec.id,
+          oldVal: JSON.stringify({ status: rec.status }),
+          newVal: JSON.stringify({ status: 'CANCELLED', reason }),
+        },
+        t,
+      )
+    }
+  }
+
   async function lockIssue(t: Transaction, id: string, version?: number) {
     const [row] = await select<{
       id: string
@@ -1134,6 +1181,14 @@ export function createStockIssueStore(db: Database): StockIssueStore {
           },
           t,
         )
+        if (input.decision === 'REJECTED') {
+          await cancelLinkedReceiptIfUnused(
+            t,
+            id,
+            actorId,
+            `Phiếu xuất chuyển kho liên kết (${current.issue_code}) đã bị từ chối.`,
+          )
+        }
         if (input.decision === 'APPROVED') {
           await exec(
             `UPDATE ${S}.stock_issue_items
@@ -1280,6 +1335,12 @@ export function createStockIssueStore(db: Database): StockIssueStore {
            WHERE id = :id`,
           { id, actorId, reason: input.reason },
           t,
+        )
+        await cancelLinkedReceiptIfUnused(
+          t,
+          id,
+          actorId,
+          `Phiếu xuất chuyển kho liên kết (${current.issue_code}) đã bị hủy.`,
         )
         await audit(
           t,

@@ -267,7 +267,7 @@ export function ProductList({
                         onClick={() => open(row.id)}
                       />
                     </Tooltip>
-                    {row.status !== 'ARCHIVED' && (
+                    {canManage && row.status !== 'ARCHIVED' && (
                       <Tooltip title="Chỉnh sửa">
                         <Button
                           type="text"

@@ -10,6 +10,7 @@ import {
   WAREHOUSE_VIEW_ROLES,
   type RoleCode,
 } from '../auth/rbac.js'
+import type { NotificationService } from '../notification/controller.js'
 import { receiptErrors } from './rules.js'
 import {
   cancelBatchBody,
@@ -44,7 +45,10 @@ function batchId(req: Request) {
 
 const actorId = (req: Request) => req.user!.id
 
-export function stockReceiptController(store: StockReceiptStore) {
+export function stockReceiptController(
+  store: StockReceiptStore,
+  notifications?: NotificationService,
+) {
   const router = Router()
   router.use(requireAuth)
 
@@ -114,6 +118,32 @@ export function stockReceiptController(store: StockReceiptStore) {
       receiptId(req),
       WAREHOUSE_VIEW_ROLES,
     )
+    if (
+      notifications &&
+      detail.status === 'PENDING_APPROVAL' &&
+      detail.created_by !== req.user!.id
+    ) {
+      const approverScope = allowedScopeIds(
+        req.user!,
+        'WAREHOUSE',
+        WAREHOUSE_APPROVE_ROLES,
+      )
+      if (
+        approverScope === 'ALL' ||
+        approverScope.includes(detail.warehouse_id)
+      ) {
+        await notifications.store.markViewed(
+          req.user!.id,
+          'STOCK_RECEIPT',
+          detail.id,
+        )
+        notifications.hub.publishPendingChanged({
+          entity_type: 'STOCK_RECEIPT',
+          warehouse_id: detail.warehouse_id,
+          target_user_id: req.user!.id,
+        })
+      }
+    }
     res.json({ data: detail })
   })
 
@@ -152,7 +182,12 @@ export function stockReceiptController(store: StockReceiptStore) {
     const id = receiptId(req)
     await requireReceiptScope(req, id, WAREHOUSE_OPERATE_ROLES)
     const { version } = submitReceiptBody.parse(req.body ?? {})
-    res.json({ data: await store.submit(id, version, actorId(req)) })
+    const updated = await store.submit(id, version, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCK_RECEIPT',
+      warehouse_id: updated.warehouse_id,
+    })
+    res.json({ data: updated })
   })
 
   router.post('/:receiptId/review', async (req, res) => {
@@ -164,14 +199,36 @@ export function stockReceiptController(store: StockReceiptStore) {
       'Chỉ Quản lý kho phụ trách kho này mới có quyền phê duyệt hoặc từ chối.',
     )
     const input = reviewReceiptBody.parse(req.body ?? {})
-    res.json({ data: await store.review(id, input, actorId(req)) })
+    const updated = await store.review(id, input, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCK_RECEIPT',
+      warehouse_id: updated.warehouse_id,
+    })
+    if (updated.receipt_type === 'INTERNAL_TRANSFER') {
+      notifications?.hub.publishPendingChanged({
+        entity_type: 'STOCK_ISSUE',
+        warehouse_id: '*',
+      })
+    }
+    res.json({ data: updated })
   })
 
   router.post('/:receiptId/cancel', async (req, res) => {
     const id = receiptId(req)
     await requireReceiptScope(req, id, WAREHOUSE_OPERATE_ROLES)
     const input = cancelReceiptBody.parse(req.body ?? {})
-    res.json({ data: await store.cancel(id, input, actorId(req)) })
+    const updated = await store.cancel(id, input, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCK_RECEIPT',
+      warehouse_id: updated.warehouse_id,
+    })
+    if (updated.receipt_type === 'INTERNAL_TRANSFER') {
+      notifications?.hub.publishPendingChanged({
+        entity_type: 'STOCK_ISSUE',
+        warehouse_id: '*',
+      })
+    }
+    res.json({ data: updated })
   })
 
   router.post('/:receiptId/close', async (req, res) => {

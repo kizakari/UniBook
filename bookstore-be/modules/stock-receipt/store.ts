@@ -479,6 +479,83 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
     return { ...head, summary, items, batches, movements }
   }
 
+  /** Tính số lượng hàng đang trên đường vận chuyển (đã xuất kho nguồn nhưng kho đích chưa nhận). */
+  async function getInTransitQty(
+    t: Transaction,
+    receiptId: string,
+    sourceIssueId: string | null,
+  ): Promise<number> {
+    if (!sourceIssueId) return 0
+    const [issuedRow] = await select<{ total_issued: number }>(
+      `SELECT COALESCE(SUM(CASE WHEN b.status = 'COMPLETED' THEN bi.actual_qty ELSE 0 END), 0)::int AS total_issued
+       FROM ${S}.issue_batch_items bi
+       JOIN ${S}.stock_issue_batches b ON b.id = bi.batch_id
+       WHERE bi.issue_id = :sourceIssueId`,
+      { sourceIssueId },
+      t,
+    )
+    const [receivedRow] = await select<{ total_received: number }>(
+      `SELECT COALESCE(SUM(CASE WHEN b.status = 'COMPLETED' THEN bi.actual_qty ELSE 0 END), 0)::int AS total_received
+       FROM ${S}.receipt_batch_items bi
+       JOIN ${S}.stock_receipt_batches b ON b.id = bi.batch_id
+       WHERE bi.receipt_id = :receiptId`,
+      { receiptId },
+      t,
+    )
+    return Math.max(
+      0,
+      (issuedRow?.total_issued ?? 0) - (receivedRow?.total_received ?? 0),
+    )
+  }
+
+  /** Tự động hủy phiếu xuất chuyển kho đối ứng nếu đầu kho nguồn chưa phát sinh lô nào. */
+  async function cancelLinkedIssueIfUnused(
+    t: Transaction,
+    sourceIssueId: string | null,
+    actorId: string,
+    reason: string,
+  ) {
+    if (!sourceIssueId) return
+    const [linked] = await select<{ id: string; status: string }>(
+      `SELECT i.id::text AS id, i.status
+       FROM ${S}.stock_issues i
+       WHERE i.id = :sourceIssueId
+         AND i.issue_type = 'INTERNAL_TRANSFER'
+         AND i.status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED')
+         AND NOT EXISTS (
+           SELECT 1 FROM ${S}.stock_issue_batches b
+           WHERE b.issue_id = i.id AND b.status <> 'CANCELLED'
+         )
+       FOR UPDATE`,
+      { sourceIssueId },
+      t,
+    )
+    if (!linked) return
+    await exec(
+      `UPDATE ${S}.stock_issues
+       SET status = 'CANCELLED',
+           cancelled_by = :actorId,
+           cancelled_at = NOW(),
+           cancellation_reason = :reason,
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = :issueId`,
+      { issueId: linked.id, actorId, reason },
+      t,
+    )
+    await exec(
+      `INSERT INTO ${S}.audit_logs (actor_id, entity_type, entity_id, action, old_values, new_values)
+       VALUES (:actorId, 'STOCK_ISSUE', :issueId, 'AUTO_CANCEL_TRANSFER', CAST(:oldVal AS jsonb), CAST(:newVal AS jsonb))`,
+      {
+        actorId,
+        issueId: linked.id,
+        oldVal: JSON.stringify({ status: linked.status }),
+        newVal: JSON.stringify({ status: 'CANCELLED', reason }),
+      },
+      t,
+    )
+  }
+
   async function lockReceipt(t: Transaction, id: string, version?: number) {
     const [row] = await select<{
       id: string
@@ -1183,6 +1260,11 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
     async review(id, input, actorId) {
       return sequelize.transaction(async (t) => {
         const current = await lockReceipt(t, id, input.version)
+        const inTransitQty = await getInTransitQty(
+          t,
+          id,
+          current.source_issue_id,
+        )
         assertCanReview(
           current.status,
           current.created_by,
@@ -1190,6 +1272,7 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
           actorId,
           input.decision,
           input.note,
+          inTransitQty,
         )
         const nextStatus: ReceiptStatus =
           input.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED'
@@ -1233,6 +1316,12 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
             { id, actorId },
             t,
           )
+          await cancelLinkedIssueIfUnused(
+            t,
+            current.source_issue_id,
+            actorId,
+            `Phiếu nhập chuyển kho liên kết (${current.receipt_code}) đã bị từ chối.`,
+          )
         }
         await audit(
           t,
@@ -1254,7 +1343,12 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
           { id },
           t,
         )
-        assertCanCancel(current.status, countRow?.count ?? 0)
+        const inTransitQty = await getInTransitQty(
+          t,
+          id,
+          current.source_issue_id,
+        )
+        assertCanCancel(current.status, countRow?.count ?? 0, inTransitQty)
         await exec(
           `UPDATE ${S}.stock_receipts
            SET status = 'CANCELLED',
@@ -1266,6 +1360,12 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
            WHERE id = :id`,
           { id, actorId, reason: input.reason },
           t,
+        )
+        await cancelLinkedIssueIfUnused(
+          t,
+          current.source_issue_id,
+          actorId,
+          `Phiếu nhập chuyển kho liên kết (${current.receipt_code}) đã bị hủy.`,
         )
         await audit(
           t,
@@ -1290,6 +1390,7 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
           current.status,
           openBatches.length,
           detail.summary.total_remaining,
+          detail.summary.in_transit ?? 0,
         )
         for (const item of detail.items) {
           if (item.remaining_qty > 0) {

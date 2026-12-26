@@ -11,6 +11,7 @@ import {
   WAREHOUSE_VIEW_ROLES,
   type RoleCode,
 } from '../auth/rbac.js'
+import type { NotificationService } from '../notification/controller.js'
 import { issueErrors } from './rules.js'
 import {
   cancelIssueBatchBody,
@@ -44,7 +45,10 @@ function batchId(req: Request) {
 
 const actorId = (req: Request) => req.user!.id
 
-export function stockIssueController(store: StockIssueStore) {
+export function stockIssueController(
+  store: StockIssueStore,
+  notifications?: NotificationService,
+) {
   const router = Router()
   router.use(requireAuth)
 
@@ -119,6 +123,32 @@ export function stockIssueController(store: StockIssueStore) {
       [detail.warehouse_id, detail.destination_warehouse_id],
       WAREHOUSE_VIEW_ROLES,
     )
+    if (
+      notifications &&
+      detail.status === 'PENDING_APPROVAL' &&
+      detail.created_by !== req.user!.id
+    ) {
+      const approverScope = allowedScopeIds(
+        req.user!,
+        'WAREHOUSE',
+        WAREHOUSE_APPROVE_ROLES,
+      )
+      if (
+        approverScope === 'ALL' ||
+        approverScope.includes(detail.warehouse_id)
+      ) {
+        await notifications.store.markViewed(
+          req.user!.id,
+          'STOCK_ISSUE',
+          detail.id,
+        )
+        notifications.hub.publishPendingChanged({
+          entity_type: 'STOCK_ISSUE',
+          warehouse_id: detail.warehouse_id,
+          target_user_id: req.user!.id,
+        })
+      }
+    }
     res.json({ data: detail })
   })
 
@@ -157,7 +187,12 @@ export function stockIssueController(store: StockIssueStore) {
     const id = issueId(req)
     await requireIssueScope(req, id, WAREHOUSE_OPERATE_ROLES)
     const { version } = submitIssueBody.parse(req.body ?? {})
-    res.json({ data: await store.submit(id, version, actorId(req)) })
+    const updated = await store.submit(id, version, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCK_ISSUE',
+      warehouse_id: updated.warehouse_id,
+    })
+    res.json({ data: updated })
   })
 
   router.post('/:issueId/review', async (req, res) => {
@@ -169,14 +204,42 @@ export function stockIssueController(store: StockIssueStore) {
       'Chỉ Quản lý kho phụ trách kho này mới có quyền phê duyệt hoặc từ chối.',
     )
     const input = reviewIssueBody.parse(req.body ?? {})
-    res.json({ data: await store.review(id, input, actorId(req)) })
+    const updated = await store.review(id, input, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCK_ISSUE',
+      warehouse_id: updated.warehouse_id,
+    })
+    if (
+      updated.issue_type === 'INTERNAL_TRANSFER' &&
+      updated.destination_warehouse_id
+    ) {
+      notifications?.hub.publishPendingChanged({
+        entity_type: 'STOCK_RECEIPT',
+        warehouse_id: updated.destination_warehouse_id,
+      })
+    }
+    res.json({ data: updated })
   })
 
   router.post('/:issueId/cancel', async (req, res) => {
     const id = issueId(req)
     await requireIssueScope(req, id, WAREHOUSE_OPERATE_ROLES)
     const input = cancelIssueBody.parse(req.body ?? {})
-    res.json({ data: await store.cancel(id, input, actorId(req)) })
+    const updated = await store.cancel(id, input, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCK_ISSUE',
+      warehouse_id: updated.warehouse_id,
+    })
+    if (
+      updated.issue_type === 'INTERNAL_TRANSFER' &&
+      updated.destination_warehouse_id
+    ) {
+      notifications?.hub.publishPendingChanged({
+        entity_type: 'STOCK_RECEIPT',
+        warehouse_id: updated.destination_warehouse_id,
+      })
+    }
+    res.json({ data: updated })
   })
 
   router.post('/:issueId/close', async (req, res) => {
