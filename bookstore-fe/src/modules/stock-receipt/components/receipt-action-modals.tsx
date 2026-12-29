@@ -7,6 +7,7 @@ import {
   useCompleteReceiptBatch,
   useCreateReceiptBatch,
   useReviewStockReceipt,
+  useStopTransferReceipt,
   useSubmitStockReceipt,
 } from '../queries'
 import type { StockReceiptBatch, StockReceiptDetail } from '../types'
@@ -303,6 +304,100 @@ export function CancelReceiptModal({
           <Input.TextArea
             rows={3}
             placeholder="Nhập lý do hủy yêu cầu..."
+            maxLength={1000}
+          />
+        </Form.Item>
+      </Form>
+    </Modal>
+  )
+}
+
+export function StopTransferModal({
+  receipt,
+  open,
+  onClose,
+}: {
+  receipt: StockReceiptDetail
+  open: boolean
+  onClose: () => void
+}) {
+  const { message } = App.useApp()
+  const [form] = Form.useForm<{ reason: string }>()
+  const mutation = useStopTransferReceipt(receipt.id)
+  const unissuedQty = receipt.summary.source_unissued ?? 0
+  const inTransitQty = receipt.summary.in_transit ?? 0
+
+  async function submit() {
+    const { reason } = await form.validateFields()
+    try {
+      await mutation.mutateAsync({
+        version: receipt.version,
+        reason: reason.trim(),
+      })
+      message.success(
+        `Đã ngừng nhận thêm ${unissuedQty} đơn vị chưa xuất từ kho nguồn.`,
+      )
+      form.resetFields()
+      mutation.reset()
+      onClose()
+    } catch {
+      // handled by Alert
+    }
+  }
+
+  return (
+    <Modal
+      open={open}
+      onCancel={() => {
+        form.resetFields()
+        mutation.reset()
+        onClose()
+      }}
+      title="Ngừng nhận thêm hàng chuyển kho"
+      okText="Xác nhận ngừng nhận thêm"
+      cancelText="Hủy bỏ"
+      okButtonProps={{ danger: true, loading: mutation.isPending }}
+      onOk={submit}
+      destroyOnHidden
+    >
+      {mutation.error && (
+        <Alert
+          type="error"
+          showIcon
+          className="mb-4"
+          message={errMsg(
+            mutation.error,
+            'Không thể ngừng nhận thêm cho yêu cầu chuyển kho này.',
+          )}
+        />
+      )}
+      <Alert
+        type="warning"
+        showIcon
+        className="mb-4"
+        message={`Đóng ngay ${unissuedQty} đơn vị chưa xuất tại kho nguồn`}
+        description={
+          inTransitQty > 0
+            ? `Phiếu xuất liên kết (${receipt.source_issue_code ?? 'kho nguồn'}) sẽ bị khóa để không tạo thêm lô xuất mới. Bạn vẫn cần hoàn tất nhận đủ ${inTransitQty} đơn vị đang trên đường vận chuyển.`
+            : `Phiếu xuất liên kết (${receipt.source_issue_code ?? 'kho nguồn'}) sẽ bị khóa để không tạo thêm lô xuất mới.`
+        }
+      />
+      <Form form={form} layout="vertical">
+        <Form.Item
+          name="reason"
+          label="Lý do ngừng nhận thêm"
+          className="!mb-0"
+          rules={[
+            {
+              required: true,
+              whitespace: true,
+              message: 'Vui lòng nhập lý do ngừng nhận thêm.',
+            },
+          ]}
+        >
+          <Input.TextArea
+            rows={3}
+            placeholder="Ví dụ: Kho đích thay đổi nhu cầu, chỉ nhận lô đang vận chuyển..."
             maxLength={1000}
           />
         </Form.Item>

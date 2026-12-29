@@ -1,7 +1,11 @@
 // Trung tâm phát sự kiện SSE thời gian thực sau khi giao dịch DB commit (Post-Commit Event Hub).
 import type { Response } from 'express'
 
-export type PendingEntityType = 'STOCK_RECEIPT' | 'STOCK_ISSUE'
+export type PendingEntityType =
+  | 'STOCK_RECEIPT'
+  | 'STOCK_ISSUE'
+  | 'STOCKTAKE'
+  | 'STOCK_ADJUSTMENT'
 
 export interface PendingChangedEvent {
   entity_type: PendingEntityType

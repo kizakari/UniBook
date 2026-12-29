@@ -8,8 +8,12 @@ import type { BooksModel } from '../modules/catalog/model.js'
 import { booksController } from '../modules/catalog/controller.js'
 
 import type { AuthService } from '../modules/auth/service.js'
+import { auditLogController } from '../modules/audit-log/controller.js'
+import type { AuditLogStore } from '../modules/audit-log/store.js'
 import { authController } from '../modules/auth/controller.js'
 import type { WarehouseStore } from '../modules/warehouse/store.js'
+import { usersController } from '../modules/users/controller.js'
+import type { UserAdminStore } from '../modules/users/store.js'
 import { warehouseController } from '../modules/warehouse/controller.js'
 import type { InventoryStore } from '../modules/inventory/store.js'
 import { inventoryController } from '../modules/inventory/controller.js'
@@ -61,6 +65,8 @@ export interface Dependencies {
   stockReceipts?: StockReceiptStore
   stockIssues?: StockIssueStore
   notifications?: NotificationService
+  auditLogs?: AuditLogStore
+  usersAdmin?: UserAdminStore
   ready: () => Promise<void>
   appOrigins: string[]
   cookieSecure: boolean
@@ -191,9 +197,12 @@ export function createApp(deps: Dependencies) {
 
   v1.use(inventoryController(deps.inventory))
   v1.use('/warehouses', warehouseController(deps.warehouses))
-  v1.use('/stock-adjustments', adjustmentController(deps.adjustments))
+  v1.use(
+    '/stock-adjustments',
+    adjustmentController(deps.adjustments, deps.notifications),
+  )
   v1.use('/stock-movements', movementController(deps.movements))
-  v1.use('/stocktakes', stocktakeController(deps.stocktakes))
+  v1.use('/stocktakes', stocktakeController(deps.stocktakes, deps.notifications))
   if (deps.suppliers) v1.use('/suppliers', supplierController(deps.suppliers))
   if (deps.stockReceipts)
     v1.use(
@@ -207,6 +216,8 @@ export function createApp(deps: Dependencies) {
     )
   if (deps.notifications)
     v1.use('/notifications', notificationController(deps.notifications))
+  if (deps.auditLogs) v1.use('/audit-logs', auditLogController(deps.auditLogs))
+  if (deps.usersAdmin) v1.use('/users', usersController(deps.usersAdmin))
   app.use('/api/v1', v1)
 
   // ========================================

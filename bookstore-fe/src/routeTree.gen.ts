@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as ProductsIndexRouteImport } from './routes/products.index'
 import { Route as ProductsSlugRouteImport } from './routes/products.$slug'
+import { Route as AdminAuditLogsIndexRouteImport } from './routes/admin/audit-logs/index'
 import { Route as AdminAuthorsIndexRouteImport } from './routes/admin/authors/index'
 import { Route as AdminCategoriesIndexRouteImport } from './routes/admin/categories/index'
 import { Route as AdminInventoryIndexRouteImport } from './routes/admin/inventory/index'
@@ -35,6 +36,7 @@ import { Route as AdminStocktakesNewRouteImport } from './routes/admin/stocktake
 import { Route as AdminSuppliersIndexRouteImport } from './routes/admin/suppliers/index'
 import { Route as AdminSuppliersSupplierIdRouteImport } from './routes/admin/suppliers/$supplierId'
 import { Route as AdminSuppliersNewRouteImport } from './routes/admin/suppliers/new'
+import { Route as AdminUsersIndexRouteImport } from './routes/admin/users/index'
 import { Route as AdminWarehousesIndexRouteImport } from './routes/admin/warehouses/index'
 import { Route as AdminWarehousesWarehouseIdRouteImport } from './routes/admin/warehouses/$warehouseId'
 import { Route as AdminWarehousesNewRouteImport } from './routes/admin/warehouses/new'
@@ -72,6 +74,11 @@ const ProductsSlugRoute = ProductsSlugRouteImport.update({
   id: '/products/$slug',
   path: '/products/$slug',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AdminAuditLogsIndexRoute = AdminAuditLogsIndexRouteImport.update({
+  id: '/audit-logs/',
+  path: '/audit-logs/',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminAuthorsIndexRoute = AdminAuthorsIndexRouteImport.update({
   id: '/authors/',
@@ -180,6 +187,11 @@ const AdminSuppliersNewRoute = AdminSuppliersNewRouteImport.update({
   path: '/suppliers/new',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminUsersIndexRoute = AdminUsersIndexRouteImport.update({
+  id: '/users/',
+  path: '/users/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminWarehousesIndexRoute = AdminWarehousesIndexRouteImport.update({
   id: '/warehouses/',
   path: '/warehouses/',
@@ -240,6 +252,7 @@ export interface FileRoutesByFullPath {
   '/admin/suppliers/new': typeof AdminSuppliersNewRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/audit-logs/': typeof AdminAuditLogsIndexRoute
   '/admin/authors/': typeof AdminAuthorsIndexRoute
   '/admin/categories/': typeof AdminCategoriesIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
@@ -250,6 +263,7 @@ export interface FileRoutesByFullPath {
   '/admin/stock-receipts/': typeof AdminStockReceiptsIndexRoute
   '/admin/stocktakes/': typeof AdminStocktakesIndexRoute
   '/admin/suppliers/': typeof AdminSuppliersIndexRoute
+  '/admin/users/': typeof AdminUsersIndexRoute
   '/admin/warehouses/': typeof AdminWarehousesIndexRoute
   '/admin/inventory/$warehouseId/$variantId': typeof AdminInventoryWarehouseIdVariantIdRoute
   '/admin/stock-issues/$issueId/tracking': typeof AdminStockIssuesIssueIdTrackingRoute
@@ -274,6 +288,7 @@ export interface FileRoutesByTo {
   '/admin/suppliers/new': typeof AdminSuppliersNewRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/audit-logs': typeof AdminAuditLogsIndexRoute
   '/admin/authors': typeof AdminAuthorsIndexRoute
   '/admin/categories': typeof AdminCategoriesIndexRoute
   '/admin/inventory': typeof AdminInventoryIndexRoute
@@ -284,6 +299,7 @@ export interface FileRoutesByTo {
   '/admin/stock-receipts': typeof AdminStockReceiptsIndexRoute
   '/admin/stocktakes': typeof AdminStocktakesIndexRoute
   '/admin/suppliers': typeof AdminSuppliersIndexRoute
+  '/admin/users': typeof AdminUsersIndexRoute
   '/admin/warehouses': typeof AdminWarehousesIndexRoute
   '/admin/inventory/$warehouseId/$variantId': typeof AdminInventoryWarehouseIdVariantIdRoute
   '/admin/stock-issues/$issueId/tracking': typeof AdminStockIssuesIssueIdTrackingRoute
@@ -310,6 +326,7 @@ export interface FileRoutesById {
   '/admin/suppliers/new': typeof AdminSuppliersNewRoute
   '/admin/warehouses/$warehouseId': typeof AdminWarehousesWarehouseIdRoute
   '/admin/warehouses/new': typeof AdminWarehousesNewRoute
+  '/admin/audit-logs/': typeof AdminAuditLogsIndexRoute
   '/admin/authors/': typeof AdminAuthorsIndexRoute
   '/admin/categories/': typeof AdminCategoriesIndexRoute
   '/admin/inventory/': typeof AdminInventoryIndexRoute
@@ -320,6 +337,7 @@ export interface FileRoutesById {
   '/admin/stock-receipts/': typeof AdminStockReceiptsIndexRoute
   '/admin/stocktakes/': typeof AdminStocktakesIndexRoute
   '/admin/suppliers/': typeof AdminSuppliersIndexRoute
+  '/admin/users/': typeof AdminUsersIndexRoute
   '/admin/warehouses/': typeof AdminWarehousesIndexRoute
   '/admin/inventory/$warehouseId/$variantId': typeof AdminInventoryWarehouseIdVariantIdRoute
   '/admin/stock-issues/$issueId_/tracking': typeof AdminStockIssuesIssueIdTrackingRoute
@@ -347,6 +365,7 @@ export interface FileRouteTypes {
     | '/admin/suppliers/new'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
+    | '/admin/audit-logs/'
     | '/admin/authors/'
     | '/admin/categories/'
     | '/admin/inventory/'
@@ -357,6 +376,7 @@ export interface FileRouteTypes {
     | '/admin/stock-receipts/'
     | '/admin/stocktakes/'
     | '/admin/suppliers/'
+    | '/admin/users/'
     | '/admin/warehouses/'
     | '/admin/inventory/$warehouseId/$variantId'
     | '/admin/stock-issues/$issueId/tracking'
@@ -381,6 +401,7 @@ export interface FileRouteTypes {
     | '/admin/suppliers/new'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
+    | '/admin/audit-logs'
     | '/admin/authors'
     | '/admin/categories'
     | '/admin/inventory'
@@ -391,6 +412,7 @@ export interface FileRouteTypes {
     | '/admin/stock-receipts'
     | '/admin/stocktakes'
     | '/admin/suppliers'
+    | '/admin/users'
     | '/admin/warehouses'
     | '/admin/inventory/$warehouseId/$variantId'
     | '/admin/stock-issues/$issueId/tracking'
@@ -416,6 +438,7 @@ export interface FileRouteTypes {
     | '/admin/suppliers/new'
     | '/admin/warehouses/$warehouseId'
     | '/admin/warehouses/new'
+    | '/admin/audit-logs/'
     | '/admin/authors/'
     | '/admin/categories/'
     | '/admin/inventory/'
@@ -426,6 +449,7 @@ export interface FileRouteTypes {
     | '/admin/stock-receipts/'
     | '/admin/stocktakes/'
     | '/admin/suppliers/'
+    | '/admin/users/'
     | '/admin/warehouses/'
     | '/admin/inventory/$warehouseId/$variantId'
     | '/admin/stock-issues/$issueId_/tracking'
@@ -484,6 +508,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/products/$slug'
       preLoaderRoute: typeof ProductsSlugRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/admin/audit-logs/': {
+      id: '/admin/audit-logs/'
+      path: '/audit-logs'
+      fullPath: '/admin/audit-logs/'
+      preLoaderRoute: typeof AdminAuditLogsIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/admin/authors/': {
       id: '/admin/authors/'
@@ -625,6 +656,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSuppliersNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/users/': {
+      id: '/admin/users/'
+      path: '/users'
+      fullPath: '/admin/users/'
+      preLoaderRoute: typeof AdminUsersIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/warehouses/': {
       id: '/admin/warehouses/'
       path: '/warehouses'
@@ -691,6 +729,7 @@ interface AdminRouteRouteChildren {
   AdminSuppliersNewRoute: typeof AdminSuppliersNewRoute
   AdminWarehousesWarehouseIdRoute: typeof AdminWarehousesWarehouseIdRoute
   AdminWarehousesNewRoute: typeof AdminWarehousesNewRoute
+  AdminAuditLogsIndexRoute: typeof AdminAuditLogsIndexRoute
   AdminAuthorsIndexRoute: typeof AdminAuthorsIndexRoute
   AdminCategoriesIndexRoute: typeof AdminCategoriesIndexRoute
   AdminInventoryIndexRoute: typeof AdminInventoryIndexRoute
@@ -701,6 +740,7 @@ interface AdminRouteRouteChildren {
   AdminStockReceiptsIndexRoute: typeof AdminStockReceiptsIndexRoute
   AdminStocktakesIndexRoute: typeof AdminStocktakesIndexRoute
   AdminSuppliersIndexRoute: typeof AdminSuppliersIndexRoute
+  AdminUsersIndexRoute: typeof AdminUsersIndexRoute
   AdminWarehousesIndexRoute: typeof AdminWarehousesIndexRoute
   AdminInventoryWarehouseIdVariantIdRoute: typeof AdminInventoryWarehouseIdVariantIdRoute
   AdminStockIssuesIssueIdTrackingRoute: typeof AdminStockIssuesIssueIdTrackingRoute
@@ -723,6 +763,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminSuppliersNewRoute: AdminSuppliersNewRoute,
   AdminWarehousesWarehouseIdRoute: AdminWarehousesWarehouseIdRoute,
   AdminWarehousesNewRoute: AdminWarehousesNewRoute,
+  AdminAuditLogsIndexRoute: AdminAuditLogsIndexRoute,
   AdminAuthorsIndexRoute: AdminAuthorsIndexRoute,
   AdminCategoriesIndexRoute: AdminCategoriesIndexRoute,
   AdminInventoryIndexRoute: AdminInventoryIndexRoute,
@@ -733,6 +774,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminStockReceiptsIndexRoute: AdminStockReceiptsIndexRoute,
   AdminStocktakesIndexRoute: AdminStocktakesIndexRoute,
   AdminSuppliersIndexRoute: AdminSuppliersIndexRoute,
+  AdminUsersIndexRoute: AdminUsersIndexRoute,
   AdminWarehousesIndexRoute: AdminWarehousesIndexRoute,
   AdminInventoryWarehouseIdVariantIdRoute:
     AdminInventoryWarehouseIdVariantIdRoute,

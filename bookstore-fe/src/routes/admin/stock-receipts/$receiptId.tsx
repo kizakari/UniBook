@@ -38,6 +38,7 @@ import {
   CompleteBatchModal,
   CreateBatchModal,
   RejectReceiptModal,
+  StopTransferModal,
   SubmitReceiptModal,
 } from '../../../modules/stock-receipt/components/receipt-action-modals'
 import {
@@ -105,6 +106,7 @@ function ReceiptDetailView({ receipt }: { receipt: StockReceiptDetail }) {
   const [rejectOpen, setRejectOpen] = useState(false)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [closeOpen, setCloseOpen] = useState(false)
+  const [stopTransferOpen, setStopTransferOpen] = useState(false)
   const [createBatchOpen, setCreateBatchOpen] = useState(false)
   const [completingBatch, setCompletingBatch] =
     useState<StockReceiptBatch | null>(null)
@@ -154,6 +156,12 @@ function ReceiptDetailView({ receipt }: { receipt: StockReceiptDetail }) {
     receipt.status === 'PARTIAL' &&
     !hasOpenBatches &&
     summary.total_remaining > 0
+  const sourceUnissuedQty = summary.source_unissued ?? 0
+  const canStopTransfer =
+    canOperate &&
+    receipt.receipt_type === 'INTERNAL_TRANSFER' &&
+    (receipt.status === 'APPROVED' || receipt.status === 'PARTIAL') &&
+    sourceUnissuedQty > 0
 
   const skuColumns: TableProps<StockReceiptItem>['columns'] = [
     {
@@ -650,6 +658,19 @@ function ReceiptDetailView({ receipt }: { receipt: StockReceiptDetail }) {
               </Button>
             </>
           )}
+          {canStopTransfer && (
+            <Tooltip
+              title={`Khóa ${sourceUnissuedQty} đơn vị chưa xuất tại kho nguồn để không tạo thêm lô xuất mới`}
+            >
+              <Button
+                danger
+                icon={<StopOutlined />}
+                onClick={() => setStopTransferOpen(true)}
+              >
+                Ngừng nhận thêm
+              </Button>
+            </Tooltip>
+          )}
           {canCloseRemaining && (
             <Tooltip title={hasInTransit ? inTransitLockTip : undefined}>
               <Button
@@ -1033,6 +1054,11 @@ function ReceiptDetailView({ receipt }: { receipt: StockReceiptDetail }) {
         receipt={receipt}
         open={closeOpen}
         onClose={() => setCloseOpen(false)}
+      />
+      <StopTransferModal
+        receipt={receipt}
+        open={stopTransferOpen}
+        onClose={() => setStopTransferOpen(false)}
       />
       <CreateBatchModal
         receipt={receipt}

@@ -21,7 +21,14 @@ export function notificationController(notifications: NotificationService) {
       WAREHOUSE_APPROVE_ROLES,
     )
     if (allowed !== 'ALL' && allowed.length === 0) {
-      res.json({ data: { stock_receipts: 0, stock_issues: 0 } })
+      res.json({
+        data: {
+          stock_receipts: 0,
+          stock_issues: 0,
+          stocktakes: 0,
+          stock_adjustments: 0,
+        },
+      })
       return
     }
     const summary = await notifications.store.getPendingUnreadSummary(

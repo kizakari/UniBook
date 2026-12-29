@@ -171,6 +171,10 @@ export const permissions = {
       'PRODUCT_MANAGER',
     ]),
   manageProducts: (u: CurrentUser) => hasAnyRole(u, ['PRODUCT_MANAGER']),
+
+  // 4. Quản trị hệ thống (chỉ SYSTEM_ADMIN)
+  manageUsers: (u: CurrentUser) => hasAnyRole(u, ['SYSTEM_ADMIN']),
+  viewAuditLogs: (u: CurrentUser) => hasAnyRole(u, ['SYSTEM_ADMIN']),
 }
 
 export function roleSummary(u: CurrentUser) {

@@ -81,6 +81,10 @@ function canSeeNavItem(user: CurrentUser, to?: NavItem['to']): boolean {
       return permissions.viewStockReceipts(user)
     case '/admin/stock-issues':
       return permissions.viewStockIssues(user)
+    case '/admin/users':
+      return permissions.manageUsers(user)
+    case '/admin/audit-logs':
+      return permissions.viewAuditLogs(user)
     default:
       return true
   }
@@ -98,6 +102,9 @@ export function AdminLayout({ children }: { children: ReactNode }) {
     if (to === '/admin/stock-receipts')
       return pendingSummary.data.stock_receipts
     if (to === '/admin/stock-issues') return pendingSummary.data.stock_issues
+    if (to === '/admin/stocktakes') return pendingSummary.data.stocktakes
+    if (to === '/admin/stock-adjustments')
+      return pendingSummary.data.stock_adjustments
     return 0
   }
 

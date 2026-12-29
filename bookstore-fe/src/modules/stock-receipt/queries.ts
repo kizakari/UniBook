@@ -135,6 +135,18 @@ export function useCloseStockReceipt(id: string) {
   })
 }
 
+export function useStopTransferReceipt(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { version: number; reason: string }) =>
+      stockReceiptApi.stopTransfer(id, input),
+    onSuccess: (updated) => {
+      qc.setQueryData(stockReceiptKeys.detail(id), updated)
+      void qc.invalidateQueries({ queryKey: stockReceiptKeys.lists() })
+    },
+  })
+}
+
 export function useCreateReceiptBatch(id: string) {
   const qc = useQueryClient()
   return useMutation({

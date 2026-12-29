@@ -14,6 +14,7 @@ import {
   WAREHOUSE_VIEW_ROLES,
   type RoleCode,
 } from '../auth/rbac.js'
+import type { NotificationService } from '../notification/controller.js'
 import { adjustmentErrors } from './rules.js'
 import {
   cancelBody,
@@ -34,7 +35,10 @@ function adjustmentId(req: Request) {
 
 const actorId = (req: Request) => req.user!.id
 
-export function adjustmentController(store: AdjustmentStore) {
+export function adjustmentController(
+  store: AdjustmentStore,
+  notifications?: NotificationService,
+) {
   const router = Router()
   router.use(requireAuth)
 
@@ -107,6 +111,33 @@ export function adjustmentController(store: AdjustmentStore) {
       WAREHOUSE_VIEW_ROLES,
       'Bạn không có quyền xem đề xuất điều chỉnh của kho này.',
     )
+    if (
+      notifications &&
+      detail.status === 'PENDING_APPROVAL' &&
+      detail.created_by !== req.user!.id &&
+      detail.submitted_by !== req.user!.id
+    ) {
+      const approverScope = allowedScopeIds(
+        req.user!,
+        'WAREHOUSE',
+        WAREHOUSE_APPROVE_ROLES,
+      )
+      if (
+        approverScope === 'ALL' ||
+        approverScope.includes(String(detail.warehouse_id))
+      ) {
+        await notifications.store.markViewed(
+          req.user!.id,
+          'STOCK_ADJUSTMENT',
+          detail.id,
+        )
+        notifications.hub.publishPendingChanged({
+          entity_type: 'STOCK_ADJUSTMENT',
+          warehouse_id: String(detail.warehouse_id),
+          target_user_id: req.user!.id,
+        })
+      }
+    }
     res.json({ data: detail })
   })
 
@@ -147,7 +178,12 @@ export function adjustmentController(store: AdjustmentStore) {
       'Chỉ Nhân viên kho hoặc Quản lý kho phụ trách kho này mới có quyền gửi duyệt đề xuất điều chỉnh.',
     )
     const { version } = submitBody.parse(req.body ?? {})
-    res.json({ data: await store.submit(id, version, actorId(req)) })
+    const updated = await store.submit(id, version, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCK_ADJUSTMENT',
+      warehouse_id: String(updated.warehouse_id),
+    })
+    res.json({ data: updated })
   })
 
   router.post('/:adjustmentId/review', async (req, res) => {
@@ -159,7 +195,12 @@ export function adjustmentController(store: AdjustmentStore) {
       'Chỉ Quản lý kho phụ trách kho này mới có quyền phê duyệt điều chỉnh tồn kho.',
     )
     const input = reviewBody.parse(req.body ?? {})
-    res.json({ data: await store.review(id, input, actorId(req)) })
+    const updated = await store.review(id, input, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCK_ADJUSTMENT',
+      warehouse_id: String(updated.warehouse_id),
+    })
+    res.json({ data: updated })
   })
 
   router.post('/:adjustmentId/cancel', async (req, res) => {
@@ -171,7 +212,12 @@ export function adjustmentController(store: AdjustmentStore) {
       'Chỉ Nhân viên kho hoặc Quản lý kho phụ trách kho này mới có quyền hủy đề xuất điều chỉnh.',
     )
     const input = cancelBody.parse(req.body ?? {})
-    res.json({ data: await store.cancel(id, input, actorId(req)) })
+    const updated = await store.cancel(id, input, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCK_ADJUSTMENT',
+      warehouse_id: String(updated.warehouse_id),
+    })
+    res.json({ data: updated })
   })
 
   return router

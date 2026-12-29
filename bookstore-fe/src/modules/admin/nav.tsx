@@ -6,11 +6,13 @@ import {
   BookOutlined,
   CarOutlined,
   ExportOutlined,
+  FileSearchOutlined,
   HistoryOutlined,
   HomeOutlined,
   ImportOutlined,
   InboxOutlined,
   SlidersOutlined,
+  TeamOutlined,
   UserOutlined,
 } from '@ant-design/icons'
 
@@ -35,6 +37,8 @@ export interface NavItem {
     | '/admin/suppliers'
     | '/admin/stock-receipts'
     | '/admin/stock-issues'
+    | '/admin/users'
+    | '/admin/audit-logs'
 }
 
 // ========================================
@@ -134,6 +138,26 @@ export const NAV_GROUPS: NavGroup[] = [
         label: 'Yêu cầu xuất kho',
         icon: <ExportOutlined />,
         to: '/admin/stock-issues',
+      },
+    ],
+  },
+
+  // ----------------------------------------
+  // System Administration (Admin only)
+  // ----------------------------------------
+
+  {
+    title: 'Quản trị hệ thống',
+    items: [
+      {
+        label: 'Quản trị tài khoản',
+        icon: <TeamOutlined />,
+        to: '/admin/users',
+      },
+      {
+        label: 'Nhật ký kiểm toán',
+        icon: <FileSearchOutlined />,
+        to: '/admin/audit-logs',
       },
     ],
   },

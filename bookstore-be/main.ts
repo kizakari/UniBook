@@ -5,8 +5,10 @@ import { createDatabase } from './config/database.js'
 import { createApp } from './config/app.js'
 
 import { createBooksModel } from './modules/catalog/model.js'
+import { createAuditLogStore } from './modules/audit-log/store.js'
 import { createAuthService } from './modules/auth/service.js'
 import { createUserStore } from './modules/auth/store.js'
+import { createUserAdminStore } from './modules/users/store.js'
 import { createWarehouseStore } from './modules/warehouse/store.js'
 import { createInventoryStore } from './modules/inventory/store.js'
 import { createAdjustmentStore } from './modules/stock-adjustment/store.js'
@@ -80,6 +82,8 @@ try {
       store: createNotificationStore(db),
       hub: createNotificationHub(),
     },
+    auditLogs: createAuditLogStore(db),
+    usersAdmin: createUserAdminStore(db),
     ready: () => db.sequelize.authenticate(),
     appOrigins: config.APP_ORIGINS,
     cookieSecure: config.COOKIE_SECURE,

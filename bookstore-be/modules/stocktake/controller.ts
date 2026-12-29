@@ -14,6 +14,7 @@ import {
   WAREHOUSE_VIEW_ROLES,
   type RoleCode,
 } from '../auth/rbac.js'
+import type { NotificationService } from '../notification/controller.js'
 import { ID_PATTERN } from '../stock-adjustment/schemas.js'
 import { stocktakeErrors } from './rules.js'
 import {
@@ -36,7 +37,10 @@ function stocktakeId(req: Request) {
 
 const actorId = (req: Request) => req.user!.id
 
-export function stocktakeController(store: StocktakeStore) {
+export function stocktakeController(
+  store: StocktakeStore,
+  notifications?: NotificationService,
+) {
   const router = Router()
   router.use(requireAuth)
 
@@ -112,6 +116,33 @@ export function stocktakeController(store: StocktakeStore) {
       WAREHOUSE_VIEW_ROLES,
       'Bạn không có quyền xem phiếu kiểm kê của kho này.',
     )
+    if (
+      notifications &&
+      detail.status === 'PENDING_APPROVAL' &&
+      detail.created_by !== req.user!.id &&
+      detail.submitted_by !== req.user!.id
+    ) {
+      const approverScope = allowedScopeIds(
+        req.user!,
+        'WAREHOUSE',
+        WAREHOUSE_APPROVE_ROLES,
+      )
+      if (
+        approverScope === 'ALL' ||
+        approverScope.includes(String(detail.warehouse_id))
+      ) {
+        await notifications.store.markViewed(
+          req.user!.id,
+          'STOCKTAKE',
+          detail.id,
+        )
+        notifications.hub.publishPendingChanged({
+          entity_type: 'STOCKTAKE',
+          warehouse_id: String(detail.warehouse_id),
+          target_user_id: req.user!.id,
+        })
+      }
+    }
     res.json({ data: detail })
   })
 
@@ -164,7 +195,12 @@ export function stocktakeController(store: StocktakeStore) {
       'Chỉ Nhân viên kho hoặc Quản lý kho phụ trách kho này mới có quyền gửi duyệt phiếu kiểm kê.',
     )
     const { version } = submitBody.parse(req.body ?? {})
-    res.json({ data: await store.submit(id, version, actorId(req)) })
+    const updated = await store.submit(id, version, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCKTAKE',
+      warehouse_id: String(updated.warehouse_id),
+    })
+    res.json({ data: updated })
   })
 
   router.post('/:stocktakeId/review', async (req, res) => {
@@ -176,7 +212,12 @@ export function stocktakeController(store: StocktakeStore) {
       'Chỉ Quản lý kho phụ trách kho này mới có quyền xác nhận kết quả kiểm kê.',
     )
     const input = reviewBody.parse(req.body ?? {})
-    res.json({ data: await store.review(id, input, actorId(req)) })
+    const updated = await store.review(id, input, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCKTAKE',
+      warehouse_id: String(updated.warehouse_id),
+    })
+    res.json({ data: updated })
   })
 
   router.post('/:stocktakeId/cancel', async (req, res) => {
@@ -188,7 +229,12 @@ export function stocktakeController(store: StocktakeStore) {
       'Chỉ Nhân viên kho hoặc Quản lý kho phụ trách kho này mới có quyền hủy phiếu kiểm kê.',
     )
     const input = cancelBody.parse(req.body ?? {})
-    res.json({ data: await store.cancel(id, input, actorId(req)) })
+    const updated = await store.cancel(id, input, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCKTAKE',
+      warehouse_id: String(updated.warehouse_id),
+    })
+    res.json({ data: updated })
   })
 
   return router

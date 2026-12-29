@@ -143,6 +143,7 @@ export interface StockReceiptDetail extends StockReceiptSummary {
     total_remaining: number
     source_issued?: number
     in_transit?: number
+    source_unissued?: number
   }
   items: StockReceiptItem[]
   batches: StockReceiptBatch[]

@@ -84,6 +84,11 @@ export interface StockReceiptStore {
     input: CloseStockReceiptInput,
     actorId: string,
   ): Promise<StockReceiptDetail>
+  stopTransfer(
+    id: string,
+    input: CloseStockReceiptInput,
+    actorId: string,
+  ): Promise<StockReceiptDetail>
   createBatch(
     id: string,
     input: CreateBatchInput,
@@ -448,6 +453,7 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
 
     let sourceIssued: number | undefined
     let inTransit: number | undefined
+    let sourceUnissued: number | undefined
     if (head.source_issue_id) {
       const [issuedRow] = await select<{ total_issued: number }>(
         `SELECT COALESCE(SUM(CASE WHEN b.status = 'COMPLETED' THEN bi.actual_qty ELSE 0 END), 0)::int AS total_issued
@@ -462,6 +468,26 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
         0,
         sourceIssued - items.reduce((s, i) => s + i.received_qty, 0),
       )
+      const [unissuedRow] = await select<{ total_unissued: number }>(
+        `SELECT CASE
+           WHEN si.status IN ('APPROVED', 'PARTIAL') THEN COALESCE((
+             SELECT SUM(GREATEST(0, COALESCE(sii.approved_qty, 0) - sii.closed_qty - COALESCE((
+               SELECT SUM(bi.actual_qty)::int
+               FROM ${S}.issue_batch_items bi
+               JOIN ${S}.stock_issue_batches b ON b.id = bi.batch_id
+               WHERE bi.issue_item_id = sii.id AND b.status = 'COMPLETED'
+             ), 0)))::int
+             FROM ${S}.stock_issue_items sii
+             WHERE sii.issue_id = si.id
+           ), 0)
+           ELSE 0
+         END AS total_unissued
+         FROM ${S}.stock_issues si
+         WHERE si.id = :sourceIssueId`,
+        { sourceIssueId: head.source_issue_id },
+        t,
+      )
+      sourceUnissued = unissuedRow?.total_unissued ?? 0
     }
 
     const summary = {
@@ -472,7 +498,11 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
       total_closed: items.reduce((s, i) => s + i.closed_qty, 0),
       total_remaining: items.reduce((s, i) => s + i.remaining_qty, 0),
       ...(sourceIssued !== undefined
-        ? { source_issued: sourceIssued, in_transit: inTransit }
+        ? {
+            source_issued: sourceIssued,
+            in_transit: inTransit,
+            source_unissued: sourceUnissued,
+          }
         : {}),
     }
 
@@ -551,6 +581,72 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
         issueId: linked.id,
         oldVal: JSON.stringify({ status: linked.status }),
         newVal: JSON.stringify({ status: 'CANCELLED', reason }),
+      },
+      t,
+    )
+  }
+
+  /** Tự động đóng phần chưa xuất của phiếu xuất chuyển kho đối ứng khi kho đích đóng phần còn lại. */
+  async function closeLinkedIssueRemaining(
+    t: Transaction,
+    sourceIssueId: string | null,
+    actorId: string,
+    reason: string,
+  ) {
+    if (!sourceIssueId) return
+    const [linked] = await select<{ id: string; status: string }>(
+      `SELECT i.id::text AS id, i.status
+       FROM ${S}.stock_issues i
+       WHERE i.id = :sourceIssueId
+         AND i.issue_type = 'INTERNAL_TRANSFER'
+         AND i.status = 'PARTIAL'
+         AND NOT EXISTS (
+           SELECT 1 FROM ${S}.stock_issue_batches b
+           WHERE b.issue_id = i.id
+             AND b.status IN ('DRAFT', 'PENDING_REVIEW', 'APPROVED')
+         )
+       FOR UPDATE`,
+      { sourceIssueId },
+      t,
+    )
+    if (!linked) return
+
+    await exec(
+      `UPDATE ${S}.stock_issue_items sii
+       SET closed_qty = GREATEST(
+             0,
+             COALESCE(sii.approved_qty, 0) - COALESCE((
+               SELECT SUM(bi.actual_qty)::int
+               FROM ${S}.issue_batch_items bi
+               JOIN ${S}.stock_issue_batches b ON b.id = bi.batch_id
+               WHERE bi.issue_item_id = sii.id AND b.status = 'COMPLETED'
+             ), 0)
+           ),
+           updated_at = NOW()
+       WHERE sii.issue_id = :issueId`,
+      { issueId: linked.id },
+      t,
+    )
+    await exec(
+      `UPDATE ${S}.stock_issues
+       SET status = 'CLOSED',
+           closed_by = :actorId,
+           closed_at = NOW(),
+           closure_reason = :reason,
+           version = version + 1,
+           updated_at = NOW()
+       WHERE id = :issueId`,
+      { issueId: linked.id, actorId, reason },
+      t,
+    )
+    await exec(
+      `INSERT INTO ${S}.audit_logs (actor_id, entity_type, entity_id, action, old_values, new_values)
+       VALUES (:actorId, 'STOCK_ISSUE', :issueId, 'AUTO_CLOSE_TRANSFER', CAST(:oldVal AS jsonb), CAST(:newVal AS jsonb))`,
+      {
+        actorId,
+        issueId: linked.id,
+        oldVal: JSON.stringify({ status: linked.status }),
+        newVal: JSON.stringify({ status: 'CLOSED', reason }),
       },
       t,
     )
@@ -1415,6 +1511,12 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
           { id, actorId, reason: input.reason },
           t,
         )
+        await closeLinkedIssueRemaining(
+          t,
+          current.source_issue_id,
+          actorId,
+          `Phiếu nhập chuyển kho liên kết (${current.receipt_code}) đã đóng phần còn lại.`,
+        )
         await audit(
           t,
           actorId,
@@ -1422,6 +1524,255 @@ export function createStockReceiptStore(db: Database): StockReceiptStore {
           'CLOSE',
           { status: current.status },
           { status: 'CLOSED', reason: input.reason },
+        )
+        return (await loadDetail(id, t))!
+      })
+    },
+
+    async stopTransfer(id, input, actorId) {
+      return sequelize.transaction(async (t) => {
+        const current = await lockReceipt(t, id, input.version)
+        if (!current.source_issue_id) {
+          throw receiptErrors.invalidState(
+            'Chỉ áp dụng ngừng nhận thêm cho phiếu nhập chuyển kho nội bộ.',
+          )
+        }
+        if (current.status !== 'APPROVED' && current.status !== 'PARTIAL') {
+          throw receiptErrors.invalidState(
+            'Chỉ có thể ngừng nhận thêm khi phiếu nhập ở trạng thái Đã duyệt hoặc Nhập một phần.',
+          )
+        }
+
+        const [sourceIssue] = await select<{
+          id: string
+          issue_code: string
+          status: string
+        }>(
+          `SELECT id::text AS id, issue_code, status
+           FROM ${S}.stock_issues
+           WHERE id = :sourceIssueId
+           FOR UPDATE`,
+          { sourceIssueId: current.source_issue_id },
+          t,
+        )
+        if (
+          !sourceIssue ||
+          (sourceIssue.status !== 'APPROVED' &&
+            sourceIssue.status !== 'PARTIAL')
+        ) {
+          throw receiptErrors.invalidState(
+            'Phiếu xuất chuyển kho nguồn đã đóng hoặc không còn ở trạng thái cho phép ngừng xuất thêm.',
+          )
+        }
+
+        const [openIssueBatch] = await select<{ count: number }>(
+          `SELECT COUNT(*)::int AS count
+           FROM ${S}.stock_issue_batches
+           WHERE issue_id = :sourceIssueId
+             AND status IN ('DRAFT', 'PENDING_REVIEW', 'APPROVED')`,
+          { sourceIssueId: sourceIssue.id },
+          t,
+        )
+        if ((openIssueBatch?.count ?? 0) > 0) {
+          throw receiptErrors.invalidState(
+            'Kho nguồn đang có lô xuất chưa hoàn tất. Vui lòng chờ xử lý hoặc hủy lô nháp tại kho nguồn trước.',
+          )
+        }
+
+        const issueItems = await select<{
+          id: string
+          approved_qty: number
+          closed_qty: number
+          issued_qty: number
+        }>(
+          `SELECT
+             sii.id::text AS id,
+             COALESCE(sii.approved_qty, 0)::int AS approved_qty,
+             sii.closed_qty::int AS closed_qty,
+             COALESCE((
+               SELECT SUM(bi.actual_qty)::int
+               FROM ${S}.issue_batch_items bi
+               JOIN ${S}.stock_issue_batches b ON b.id = bi.batch_id
+               WHERE bi.issue_item_id = sii.id AND b.status = 'COMPLETED'
+             ), 0)::int AS issued_qty
+           FROM ${S}.stock_issue_items sii
+           WHERE sii.issue_id = :sourceIssueId`,
+          { sourceIssueId: sourceIssue.id },
+          t,
+        )
+
+        const unissuedBySourceItem = new Map<string, number>()
+        let totalUnissued = 0
+        let totalIssued = 0
+        for (const row of issueItems) {
+          const unissued = Math.max(
+            0,
+            row.approved_qty - row.closed_qty - row.issued_qty,
+          )
+          unissuedBySourceItem.set(row.id, unissued)
+          totalUnissued += unissued
+          totalIssued += row.issued_qty
+        }
+        if (totalUnissued <= 0) {
+          throw receiptErrors.invalidState(
+            'Kho nguồn đã xuất đủ hạn mức được duyệt, không còn số lượng chưa xuất để ngừng nhận.',
+          )
+        }
+
+        const issueReason = `Kho đích ngừng nhận thêm (${current.receipt_code}): ${input.reason}`
+        for (const row of issueItems) {
+          const unissued = unissuedBySourceItem.get(row.id) ?? 0
+          if (unissued > 0) {
+            await exec(
+              `UPDATE ${S}.stock_issue_items
+               SET closed_qty = closed_qty + :unissued, updated_at = NOW()
+               WHERE id = :itemId`,
+              { itemId: row.id, unissued },
+              t,
+            )
+          }
+        }
+
+        const nextIssueStatus = totalIssued > 0 ? 'CLOSED' : 'CANCELLED'
+        if (nextIssueStatus === 'CLOSED') {
+          await exec(
+            `UPDATE ${S}.stock_issues
+             SET status = 'CLOSED',
+                 closed_by = :actorId,
+                 closed_at = NOW(),
+                 closure_reason = :reason,
+                 version = version + 1,
+                 updated_at = NOW()
+             WHERE id = :issueId`,
+            { issueId: sourceIssue.id, actorId, reason: issueReason },
+            t,
+          )
+        } else {
+          await exec(
+            `UPDATE ${S}.stock_issues
+             SET status = 'CANCELLED',
+                 cancelled_by = :actorId,
+                 cancelled_at = NOW(),
+                 cancellation_reason = :reason,
+                 version = version + 1,
+                 updated_at = NOW()
+             WHERE id = :issueId`,
+            { issueId: sourceIssue.id, actorId, reason: issueReason },
+            t,
+          )
+        }
+
+        await exec(
+          `INSERT INTO ${S}.audit_logs (actor_id, entity_type, entity_id, action, old_values, new_values)
+           VALUES (:actorId, 'STOCK_ISSUE', :issueId, 'AUTO_STOP_TRANSFER', CAST(:oldVal AS jsonb), CAST(:newVal AS jsonb))`,
+          {
+            actorId,
+            issueId: sourceIssue.id,
+            oldVal: JSON.stringify({ status: sourceIssue.status }),
+            newVal: JSON.stringify({
+              status: nextIssueStatus,
+              closed_unissued: totalUnissued,
+              reason: issueReason,
+            }),
+          },
+          t,
+        )
+
+        const receiptItems = await select<{
+          id: string
+          source_issue_item_id: string | null
+          approved_qty: number
+          closed_qty: number
+          received_qty: number
+          in_progress_qty: number
+        }>(
+          `SELECT
+             i.id::text AS id,
+             i.source_issue_item_id::text AS source_issue_item_id,
+             COALESCE(i.approved_qty, 0)::int AS approved_qty,
+             i.closed_qty::int AS closed_qty,
+             COALESCE((
+               SELECT SUM(bi.actual_qty)::int
+               FROM ${S}.receipt_batch_items bi
+               JOIN ${S}.stock_receipt_batches b ON b.id = bi.batch_id
+               WHERE bi.receipt_item_id = i.id AND b.status = 'COMPLETED'
+             ), 0)::int AS received_qty,
+             COALESCE((
+               SELECT SUM(bi.planned_qty)::int
+               FROM ${S}.receipt_batch_items bi
+               JOIN ${S}.stock_receipt_batches b ON b.id = bi.batch_id
+               WHERE bi.receipt_item_id = i.id
+                 AND b.status IN ('DRAFT', 'PENDING_REVIEW', 'APPROVED')
+             ), 0)::int AS in_progress_qty
+           FROM ${S}.stock_receipt_items i
+           WHERE i.receipt_id = :id`,
+          { id },
+          t,
+        )
+
+        let remainingAfter = 0
+        let openReceiptBatchQty = 0
+        for (const ri of receiptItems) {
+          const unissued = ri.source_issue_item_id
+            ? (unissuedBySourceItem.get(ri.source_issue_item_id) ?? 0)
+            : 0
+          const maxClosable = Math.max(
+            0,
+            ri.approved_qty - ri.received_qty - ri.in_progress_qty - ri.closed_qty,
+          )
+          const addClose = Math.min(unissued, maxClosable)
+          const nextClosed = ri.closed_qty + addClose
+          if (addClose > 0) {
+            await exec(
+              `UPDATE ${S}.stock_receipt_items
+               SET closed_qty = :nextClosed, updated_at = NOW()
+               WHERE id = :itemId`,
+              { itemId: ri.id, nextClosed },
+              t,
+            )
+          }
+          remainingAfter += Math.max(
+            0,
+            ri.approved_qty - ri.received_qty - nextClosed,
+          )
+          openReceiptBatchQty += ri.in_progress_qty
+        }
+
+        const nextReceiptStatus: ReceiptStatus =
+          remainingAfter === 0 && openReceiptBatchQty === 0
+            ? 'CLOSED'
+            : current.status
+        await exec(
+          `UPDATE ${S}.stock_receipts
+           SET status = :nextStatus,
+               closed_by = CASE WHEN :isClosed THEN CAST(:actorId AS bigint) ELSE closed_by END,
+               closed_at = CASE WHEN :isClosed THEN NOW() ELSE closed_at END,
+               closure_reason = :reason,
+               version = version + 1,
+               updated_at = NOW()
+           WHERE id = :id`,
+          {
+            id,
+            nextStatus: nextReceiptStatus,
+            isClosed: nextReceiptStatus === 'CLOSED',
+            actorId,
+            reason: input.reason,
+          },
+          t,
+        )
+
+        await audit(
+          t,
+          actorId,
+          id,
+          'STOP_TRANSFER',
+          { status: current.status },
+          {
+            status: nextReceiptStatus,
+            closed_unissued: totalUnissued,
+            source_issue_code: sourceIssue.issue_code,
+            reason: input.reason,
+          },
         )
         return (await loadDetail(id, t))!
       })

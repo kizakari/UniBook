@@ -104,6 +104,17 @@ export const stockReceiptApi = {
     return res.data.data
   },
 
+  async stopTransfer(
+    id: string,
+    input: { version: number; reason: string },
+  ): Promise<StockReceiptDetail> {
+    const res = await http.post<{ data: StockReceiptDetail }>(
+      `/stock-receipts/${encodeURIComponent(id)}/stop-transfer`,
+      input,
+    )
+    return res.data.data
+  },
+
   async createBatch(
     id: string,
     input: {

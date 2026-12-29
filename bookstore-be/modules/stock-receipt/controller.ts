@@ -235,7 +235,30 @@ export function stockReceiptController(
     const id = receiptId(req)
     await requireReceiptScope(req, id, WAREHOUSE_OPERATE_ROLES)
     const input = closeReceiptBody.parse(req.body ?? {})
-    res.json({ data: await store.closeRemaining(id, input, actorId(req)) })
+    const updated = await store.closeRemaining(id, input, actorId(req))
+    if (updated.receipt_type === 'INTERNAL_TRANSFER') {
+      notifications?.hub.publishPendingChanged({
+        entity_type: 'STOCK_ISSUE',
+        warehouse_id: '*',
+      })
+    }
+    res.json({ data: updated })
+  })
+
+  router.post('/:receiptId/stop-transfer', async (req, res) => {
+    const id = receiptId(req)
+    await requireReceiptScope(req, id, WAREHOUSE_OPERATE_ROLES)
+    const input = closeReceiptBody.parse(req.body ?? {})
+    const updated = await store.stopTransfer(id, input, actorId(req))
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCK_RECEIPT',
+      warehouse_id: updated.warehouse_id,
+    })
+    notifications?.hub.publishPendingChanged({
+      entity_type: 'STOCK_ISSUE',
+      warehouse_id: '*',
+    })
+    res.json({ data: updated })
   })
 
   router.post('/:receiptId/batches', async (req, res) => {

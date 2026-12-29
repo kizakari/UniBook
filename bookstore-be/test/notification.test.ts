@@ -83,7 +83,12 @@ describe('Notification pending-summary & SSE hub', () => {
     store = {
       getPendingUnreadSummary: vi
         .fn<NotificationStore['getPendingUnreadSummary']>()
-        .mockResolvedValue({ stock_receipts: 2, stock_issues: 3 }),
+        .mockResolvedValue({
+          stock_receipts: 2,
+          stock_issues: 3,
+          stocktakes: 1,
+          stock_adjustments: 4,
+        }),
       markViewed: vi
         .fn<NotificationStore['markViewed']>()
         .mockResolvedValue(undefined),
@@ -113,20 +118,35 @@ describe('Notification pending-summary & SSE hub', () => {
       .get('/api/v1/notifications/pending-summary')
       .set('Cookie', managerCookie)
       .expect(200)
-    expect(mgr.body.data).toEqual({ stock_receipts: 2, stock_issues: 3 })
+    expect(mgr.body.data).toEqual({
+      stock_receipts: 2,
+      stock_issues: 3,
+      stocktakes: 1,
+      stock_adjustments: 4,
+    })
     expect(store.getPendingUnreadSummary).toHaveBeenCalledWith('1', ['1'])
 
     const staff = await request(app)
       .get('/api/v1/notifications/pending-summary')
       .set('Cookie', staffCookie)
       .expect(200)
-    expect(staff.body.data).toEqual({ stock_receipts: 0, stock_issues: 0 })
+    expect(staff.body.data).toEqual({
+      stock_receipts: 0,
+      stock_issues: 0,
+      stocktakes: 0,
+      stock_adjustments: 0,
+    })
 
     const admin = await request(app)
       .get('/api/v1/notifications/pending-summary')
       .set('Cookie', adminCookie)
       .expect(200)
-    expect(admin.body.data).toEqual({ stock_receipts: 0, stock_issues: 0 })
+    expect(admin.body.data).toEqual({
+      stock_receipts: 0,
+      stock_issues: 0,
+      stocktakes: 0,
+      stock_adjustments: 0,
+    })
 
     await request(app)
       .get('/api/v1/notifications/stream')
@@ -167,6 +187,18 @@ describe('Notification pending-summary & SSE hub', () => {
     expect(writesGlobal.some((c) => c.includes('event: pending_changed'))).toBe(
       true,
     )
+
+    hub.publishPendingChanged({
+      entity_type: 'STOCKTAKE',
+      warehouse_id: '2',
+    })
+    hub.publishPendingChanged({
+      entity_type: 'STOCK_ADJUSTMENT',
+      warehouse_id: '2',
+    })
+    expect(writesWh2.some((c) => c.includes('"STOCKTAKE"'))).toBe(true)
+    expect(writesWh2.some((c) => c.includes('"STOCK_ADJUSTMENT"'))).toBe(true)
+    expect(writesWh1.some((c) => c.includes('"STOCKTAKE"'))).toBe(false)
 
     unsub1()
     unsub2()

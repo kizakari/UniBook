@@ -559,13 +559,14 @@ export function createStockIssueStore(db: Database): StockIssueStore {
     const [row] = await select<{
       id: string
       issue_code: string
+      issue_type: string
       warehouse_id: string
       status: IssueStatus
       created_by: string
       submitted_by: string | null
       version: number
     }>(
-      `SELECT id::text AS id, issue_code, warehouse_id::text AS warehouse_id,
+      `SELECT id::text AS id, issue_code, issue_type, warehouse_id::text AS warehouse_id,
               status, created_by::text AS created_by,
               submitted_by::text AS submitted_by, version
        FROM ${S}.stock_issues
@@ -1405,6 +1406,39 @@ export function createStockIssueStore(db: Database): StockIssueStore {
       return sequelize.transaction(async (t) => {
         const current = await lockIssue(t, id)
         assertCanCreateBatch(current.status)
+
+        if (current.issue_type === 'INTERNAL_TRANSFER') {
+          const linkedReceipts = await select<{
+            receipt_code: string
+            status: string
+          }>(
+            `SELECT receipt_code, status
+             FROM ${S}.stock_receipts
+             WHERE source_issue_id = :id
+             ORDER BY id DESC`,
+            { id },
+            t,
+          )
+          const closedRec = linkedReceipts.find((r) => r.status === 'CLOSED')
+          if (closedRec) {
+            throw issueErrors.invalidState(
+              `Phiếu nhập chuyển kho liên kết (${closedRec.receipt_code}) tại kho đích đã đóng phần còn lại, không thể tạo thêm lô xuất.`,
+            )
+          }
+          const hasActiveRec = linkedReceipts.some((r) =>
+            ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'PARTIAL', 'COMPLETED'].includes(
+              r.status,
+            ),
+          )
+          const terminatedRec = linkedReceipts.find(
+            (r) => r.status === 'CANCELLED' || r.status === 'REJECTED',
+          )
+          if (!hasActiveRec && terminatedRec) {
+            throw issueErrors.invalidState(
+              `Phiếu nhập chuyển kho liên kết (${terminatedRec.receipt_code}) tại kho đích đã bị hủy hoặc từ chối, không thể tạo thêm lô xuất.`,
+            )
+          }
+        }
 
         const detail = (await loadDetail(id, t))!
         const itemsById = new Map(detail.items.map((i) => [i.id, i]))

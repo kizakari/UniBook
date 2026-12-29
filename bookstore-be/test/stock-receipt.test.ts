@@ -123,6 +123,10 @@ function fakeReceiptStore(overrides: Partial<StockReceiptStore> = {}) {
       calls.push({ method: 'closeRemaining', args })
       return { ...sampleDetail, status: 'CLOSED', version: 4 }
     },
+    stopTransfer: async (...args) => {
+      calls.push({ method: 'stopTransfer', args })
+      return { ...sampleDetail, status: 'APPROVED', version: 4 }
+    },
     createBatch: async (...args) => {
       calls.push({ method: 'createBatch', args })
       return sampleDetail
@@ -343,6 +347,14 @@ describe('stock receipt API', () => {
     expect(
       (await post(`${BASE}/1/close`, { version: 3, reason: 'NCC hết hàng' }))
         .status,
+    ).toBe(200)
+    expect(
+      (
+        await post(`${BASE}/1/stop-transfer`, {
+          version: 3,
+          reason: 'Chỉ cần nhận phần đang vận chuyển',
+        })
+      ).status,
     ).toBe(200)
     expect((await get(`${BASE}/999`)).status).toBe(404)
     expect((await get(`${BASE}/1/batches/1`)).status).toBe(200)
